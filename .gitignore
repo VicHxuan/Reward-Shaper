@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+recordings/
+.runtime/
+web/node_modules/
+web/test-results/
+web/playwright-report/
+src/reward_shaper/static/
+
+.impeccable/review/

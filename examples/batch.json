@@ -1,0 +1,9 @@
+{
+  "jobs": [
+    {
+      "name": "synthetic-session-a",
+      "cwd": "..",
+      "command": [".venv/bin/reward-shaper", "demo", "--output", "{output}", "--episodes", "2"]
+    }
+  ]
+}

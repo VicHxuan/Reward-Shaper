@@ -1,0 +1,427 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-18T04:18:15.061305+00:00",
+  "title": "Design System: Reward-Shaper",
+  "extensions": {
+    "colorMeta": {
+      "surface": {
+        "role": "neutral",
+        "displayName": "冷纸面",
+        "canonical": "#f4f7f9",
+        "tonalRamp": [
+          "oklch(15% 0.0015 236.50)",
+          "oklch(26% 0.0025 236.50)",
+          "oklch(38% 0.0035 236.50)",
+          "oklch(49% 0.0042 236.50)",
+          "oklch(61% 0.0042 236.50)",
+          "oklch(72% 0.0033 236.50)",
+          "oklch(84% 0.0021 236.50)",
+          "oklch(95% 0.0006 236.50)"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "内容白",
+        "canonical": "#fff",
+        "tonalRamp": [
+          "oklch(15% 0.0000 89.88)",
+          "oklch(26% 0.0000 89.88)",
+          "oklch(38% 0.0000 89.88)",
+          "oklch(49% 0.0000 89.88)",
+          "oklch(61% 0.0000 89.88)",
+          "oklch(72% 0.0000 89.88)",
+          "oklch(84% 0.0000 89.88)",
+          "oklch(95% 0.0000 89.88)"
+        ]
+      },
+      "rail": {
+        "role": "neutral",
+        "displayName": "目录灰",
+        "canonical": "#e7eef3",
+        "tonalRamp": [
+          "oklch(15% 0.0035 238.51)",
+          "oklch(26% 0.0061 238.51)",
+          "oklch(38% 0.0086 238.51)",
+          "oklch(49% 0.0101 238.51)",
+          "oklch(61% 0.0101 238.51)",
+          "oklch(72% 0.0081 238.51)",
+          "oklch(84% 0.0050 238.51)",
+          "oklch(95% 0.0015 238.51)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "海军墨",
+        "canonical": "#183244",
+        "tonalRamp": [
+          "oklch(15% 0.0160 240.71)",
+          "oklch(26% 0.0274 240.71)",
+          "oklch(38% 0.0389 240.71)",
+          "oklch(49% 0.0457 240.71)",
+          "oklch(61% 0.0457 240.71)",
+          "oklch(72% 0.0366 240.71)",
+          "oklch(84% 0.0229 240.71)",
+          "oklch(95% 0.0069 240.71)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "说明灰",
+        "canonical": "#526777",
+        "tonalRamp": [
+          "oklch(15% 0.0126 241.26)",
+          "oklch(26% 0.0216 241.26)",
+          "oklch(38% 0.0305 241.26)",
+          "oklch(49% 0.0359 241.26)",
+          "oklch(61% 0.0359 241.26)",
+          "oklch(72% 0.0287 241.26)",
+          "oklch(84% 0.0180 241.26)",
+          "oklch(95% 0.0054 241.26)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "分隔灰",
+        "canonical": "#c5d2dc",
+        "tonalRamp": [
+          "oklch(15% 0.0069 240.77)",
+          "oklch(26% 0.0119 240.77)",
+          "oklch(38% 0.0169 240.77)",
+          "oklch(49% 0.0198 240.77)",
+          "oklch(61% 0.0198 240.77)",
+          "oklch(72% 0.0159 240.77)",
+          "oklch(84% 0.0099 240.77)",
+          "oklch(95% 0.0030 240.77)"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "测量青",
+        "canonical": "#007d83",
+        "tonalRamp": [
+          "oklch(15% 0.0319 200.70)",
+          "oklch(26% 0.0547 200.70)",
+          "oklch(38% 0.0775 200.70)",
+          "oklch(49% 0.0912 200.70)",
+          "oklch(61% 0.0912 200.70)",
+          "oklch(72% 0.0729 200.70)",
+          "oklch(84% 0.0456 200.70)",
+          "oklch(95% 0.0137 200.70)"
+        ]
+      },
+      "target": {
+        "role": "secondary",
+        "displayName": "目标赭橙",
+        "canonical": "#b35c18",
+        "tonalRamp": [
+          "oklch(15% 0.0473 52.42)",
+          "oklch(26% 0.0811 52.42)",
+          "oklch(38% 0.1149 52.42)",
+          "oklch(49% 0.1352 52.42)",
+          "oklch(61% 0.1352 52.42)",
+          "oklch(72% 0.1082 52.42)",
+          "oklch(84% 0.0676 52.42)",
+          "oklch(95% 0.0203 52.42)"
+        ]
+      },
+      "danger": {
+        "role": "secondary",
+        "displayName": "警示红",
+        "canonical": "#a52b39",
+        "tonalRamp": [
+          "oklch(15% 0.0551 19.25)",
+          "oklch(26% 0.0945 19.25)",
+          "oklch(38% 0.1338 19.25)",
+          "oklch(49% 0.1574 19.25)",
+          "oklch(61% 0.1574 19.25)",
+          "oklch(72% 0.1259 19.25)",
+          "oklch(84% 0.0787 19.25)",
+          "oklch(95% 0.0236 19.25)"
+        ]
+      },
+      "selected": {
+        "role": "neutral",
+        "displayName": "选中浅青",
+        "canonical": "#d7e9ee",
+        "tonalRamp": [
+          "oklch(15% 0.0071 216.20)",
+          "oklch(26% 0.0122 216.20)",
+          "oklch(38% 0.0173 216.20)",
+          "oklch(49% 0.0203 216.20)",
+          "oklch(61% 0.0203 216.20)",
+          "oklch(72% 0.0163 216.20)",
+          "oklch(84% 0.0102 216.20)",
+          "oklch(95% 0.0030 216.20)"
+        ]
+      },
+      "signal-blue": {
+        "role": "tertiary",
+        "displayName": "signal-blue",
+        "canonical": "#426eac",
+        "tonalRamp": [
+          "oklch(15% 0.0383 257.17)",
+          "oklch(26% 0.0657 257.17)",
+          "oklch(38% 0.0931 257.17)",
+          "oklch(49% 0.1095 257.17)",
+          "oklch(61% 0.1095 257.17)",
+          "oklch(72% 0.0876 257.17)",
+          "oklch(84% 0.0547 257.17)",
+          "oklch(95% 0.0164 257.17)"
+        ]
+      },
+      "signal-purple": {
+        "role": "tertiary",
+        "displayName": "signal-purple",
+        "canonical": "#8055a1",
+        "tonalRamp": [
+          "oklch(15% 0.0432 308.85)",
+          "oklch(26% 0.0741 308.85)",
+          "oklch(38% 0.1049 308.85)",
+          "oklch(49% 0.1235 308.85)",
+          "oklch(61% 0.1235 308.85)",
+          "oklch(72% 0.0988 308.85)",
+          "oklch(84% 0.0617 308.85)",
+          "oklch(95% 0.0185 308.85)"
+        ]
+      },
+      "signal-ochre": {
+        "role": "tertiary",
+        "displayName": "signal-ochre",
+        "canonical": "#a66a12",
+        "tonalRamp": [
+          "oklch(15% 0.0419 69.10)",
+          "oklch(26% 0.0719 69.10)",
+          "oklch(38% 0.1019 69.10)",
+          "oklch(49% 0.1198 69.10)",
+          "oklch(61% 0.1198 69.10)",
+          "oklch(72% 0.0959 69.10)",
+          "oklch(84% 0.0599 69.10)",
+          "oklch(95% 0.0180 69.10)"
+        ]
+      },
+      "signal-rose": {
+        "role": "tertiary",
+        "displayName": "signal-rose",
+        "canonical": "#b94661",
+        "tonalRamp": [
+          "oklch(15% 0.0524 9.00)",
+          "oklch(26% 0.0898 9.00)",
+          "oklch(38% 0.1272 9.00)",
+          "oklch(49% 0.1496 9.00)",
+          "oklch(61% 0.1496 9.00)",
+          "oklch(72% 0.1197 9.00)",
+          "oklch(84% 0.0748 9.00)",
+          "oklch(95% 0.0224 9.00)"
+        ]
+      },
+      "signal-cyan": {
+        "role": "tertiary",
+        "displayName": "signal-cyan",
+        "canonical": "#337a94",
+        "tonalRamp": [
+          "oklch(15% 0.0283 225.41)",
+          "oklch(26% 0.0485 225.41)",
+          "oklch(38% 0.0687 225.41)",
+          "oklch(49% 0.0809 225.41)",
+          "oklch(61% 0.0809 225.41)",
+          "oklch(72% 0.0647 225.41)",
+          "oklch(84% 0.0404 225.41)",
+          "oklch(95% 0.0121 225.41)"
+        ]
+      },
+      "signal-green": {
+        "role": "tertiary",
+        "displayName": "signal-green",
+        "canonical": "#527833",
+        "tonalRamp": [
+          "oklch(15% 0.0375 132.94)",
+          "oklch(26% 0.0643 132.94)",
+          "oklch(38% 0.0910 132.94)",
+          "oklch(49% 0.1071 132.94)",
+          "oklch(61% 0.1071 132.94)",
+          "oklch(72% 0.0857 132.94)",
+          "oklch(84% 0.0535 132.94)",
+          "oklch(95% 0.0161 132.94)"
+        ]
+      },
+      "signal-brown": {
+        "role": "tertiary",
+        "displayName": "signal-brown",
+        "canonical": "#8e6251",
+        "tonalRamp": [
+          "oklch(15% 0.0221 41.97)",
+          "oklch(26% 0.0379 41.97)",
+          "oklch(38% 0.0538 41.97)",
+          "oklch(49% 0.0632 41.97)",
+          "oklch(61% 0.0632 41.97)",
+          "oklch(72% 0.0506 41.97)",
+          "oklch(84% 0.0316 41.97)",
+          "oklch(95% 0.0095 41.97)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "headline",
+        "purpose": "紧凑操作页标题"
+      },
+      "title": {
+        "displayName": "title",
+        "purpose": "分析分区标题"
+      },
+      "body": {
+        "displayName": "body",
+        "purpose": "操作文字"
+      },
+      "label": {
+        "displayName": "label",
+        "purpose": "说明与单位"
+      },
+      "measurement": {
+        "displayName": "measurement",
+        "purpose": "概览测量值"
+      },
+      "signal-value": {
+        "displayName": "signal-value",
+        "purpose": "逐通道读数"
+      }
+    },
+    "shadows": [
+      {
+        "name": "modal",
+        "value": "0 16px 48px #18324444",
+        "purpose": "仅删除确认模态层。"
+      },
+      {
+        "name": "selected-row",
+        "value": "inset 0 -1px var(--accent)",
+        "purpose": "选中目录行底部状态线。"
+      }
+    ],
+    "motion": [],
+    "breakpoints": [
+      {
+        "name": "wide",
+        "value": "1700px"
+      },
+      {
+        "name": "compact-desktop",
+        "value": "1200px"
+      },
+      {
+        "name": "stack-analysis",
+        "value": "980px"
+      },
+      {
+        "name": "mobile",
+        "value": "640px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "普通操作",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "延续界面实际按钮颜色、描边、焦点与触控尺寸。",
+      "html": "<button class=\"ds-button-default\">查看末帧与方向</button>",
+      "css": ".ds-button-default{font:13px system-ui,\"Noto Sans SC\",\"Microsoft YaHei\",sans-serif;color:var(--ink,#183244);display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:6px 10px;border:1px solid var(--line,#c5d2dc);border-radius:2px;background:var(--paper,#fff);}.ds-button-default:hover{background:var(--selected,#d7e9ee);border-color:#8ba6b6;}.ds-button-default:focus-visible{outline:2px solid var(--accent,#007d83);outline-offset:3px}.ds-button-default:disabled{opacity:.5;cursor:not-allowed}@media(pointer:coarse){.ds-button-default{min-height:44px}}"
+    },
+    {
+      "name": "播放",
+      "kind": "button",
+      "refersTo": "button-play",
+      "description": "延续界面实际按钮颜色、描边、焦点与触控尺寸。",
+      "html": "<button class=\"ds-button-play\">播放</button>",
+      "css": ".ds-button-play{font:13px system-ui,\"Noto Sans SC\",\"Microsoft YaHei\",sans-serif;color:var(--ink,#183244);display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:6px 10px;border:1px solid var(--line,#c5d2dc);border-radius:2px;background:var(--paper,#fff);background:var(--accent,#007d83);color:var(--paper,#fff);border:0;width:36px;}.ds-button-play:hover{border-color:#8ba6b6;}.ds-button-play:focus-visible{outline:2px solid var(--accent,#007d83);outline-offset:3px}.ds-button-play:disabled{opacity:.5;cursor:not-allowed}@media(pointer:coarse){.ds-button-play{min-height:44px}}"
+    },
+    {
+      "name": "删除操作",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "延续界面实际按钮颜色、描边、焦点与触控尺寸。",
+      "html": "<button class=\"ds-button-danger\">确认删除</button>",
+      "css": ".ds-button-danger{font:13px system-ui,\"Noto Sans SC\",\"Microsoft YaHei\",sans-serif;color:var(--ink,#183244);display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:6px 10px;border:1px solid var(--line,#c5d2dc);border-radius:2px;background:var(--paper,#fff);color:var(--danger,#a52b39);border-color:#d6a1aa;}.ds-button-danger:hover{background:#fff0f1;border-color:var(--danger,#a52b39);}.ds-button-danger:focus-visible{outline:2px solid var(--accent,#007d83);outline-offset:3px}.ds-button-danger:disabled{opacity:.5;cursor:not-allowed}@media(pointer:coarse){.ds-button-danger{min-height:44px}}"
+    },
+    {
+      "name": "轻量操作",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "延续界面实际按钮颜色、描边、焦点与触控尺寸。",
+      "html": "<button class=\"ds-button-quiet\">运行信息</button>",
+      "css": ".ds-button-quiet{font:13px system-ui,\"Noto Sans SC\",\"Microsoft YaHei\",sans-serif;color:var(--ink,#183244);display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:6px 10px;border:1px solid var(--line,#c5d2dc);border-radius:2px;background:var(--paper,#fff);background:transparent;border-color:transparent;}.ds-button-quiet:hover{background:var(--selected,#d7e9ee);border-color:#8ba6b6;}.ds-button-quiet:focus-visible{outline:2px solid var(--accent,#007d83);outline-offset:3px}.ds-button-quiet:disabled{opacity:.5;cursor:not-allowed}@media(pointer:coarse){.ds-button-quiet{min-height:44px}}"
+    },
+    {
+      "name": "回合搜索",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "在紧凑目录中检索录制回合。",
+      "html": "<label class=\"ds-field\">搜索回合<input class=\"ds-input\" placeholder=\"搜索回合 / 结束原因…\" type=\"search\"></label>",
+      "css": ".ds-field{font:13px system-ui,\"Noto Sans SC\",\"Microsoft YaHei\",sans-serif;color:var(--ink,#183244);display:grid;gap:8px}.ds-input{font:13px system-ui,\"Noto Sans SC\",\"Microsoft YaHei\",sans-serif;color:var(--ink,#183244);padding:8px;border:1px solid var(--line,#c5d2dc);border-radius:2px;background:var(--paper,#fff)}.ds-input::placeholder{color:var(--muted,#526777)}.ds-input:focus-visible{outline:2px solid var(--accent,#007d83);outline-offset:3px}"
+    },
+    {
+      "name": "视角分段选择",
+      "kind": "nav",
+      "refersTo": "segmented-active",
+      "description": "浅青底色和加重文字共同表示当前视角。",
+      "html": "<nav class=\"ds-segmented\" aria-label=\"轨迹视角\"><button aria-pressed=\"false\">自由</button><button aria-pressed=\"true\">终点</button></nav>",
+      "css": ".ds-segmented{display:inline-flex;padding:2px;border:1px solid var(--line,#c5d2dc);border-radius:2px}.ds-segmented button{font:13px system-ui,\"Noto Sans SC\",\"Microsoft YaHei\",sans-serif;color:var(--ink,#183244);display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:6px 10px;border:1px solid var(--line,#c5d2dc);border-radius:2px;background:var(--paper,#fff);min-height:30px;padding:5px 10px;border:0;background:transparent;color:var(--muted,#526777)}.ds-segmented button:hover{background:var(--rail,#e7eef3)}.ds-segmented button[aria-pressed=\"true\"]{background:var(--selected,#d7e9ee);color:var(--ink,#183244);font-weight:600}.ds-segmented button:focus-visible{outline:2px solid var(--accent,#007d83);outline-offset:3px}@media(pointer:coarse){.ds-segmented button{min-height:40px}}"
+    },
+    {
+      "name": "选中回合",
+      "kind": "nav",
+      "refersTo": "episode-selected",
+      "description": "白色目录行、青色底线与等宽回合数据。",
+      "html": "<button class=\"ds-episode\" aria-current=\"true\"><span>line_02</span><small>ENV 0 · 4.98 s</small><b>8.37</b></button>",
+      "css": ".ds-episode{font:13px system-ui,\"Noto Sans SC\",\"Microsoft YaHei\",sans-serif;color:var(--ink,#183244);display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:6px 10px;border:1px solid var(--line,#c5d2dc);border-radius:2px;background:var(--paper,#fff);display:grid;gap:8px;text-align:left;width:200px;border:0;border-radius:0;border-bottom:1px solid var(--line,#c5d2dc);padding:14px 10px;box-shadow:inset 0 -1px var(--accent,#007d83);font-family:var(--mono,ui-monospace,Consolas,monospace)}.ds-episode small{color:var(--muted,#526777);font-size:11px}.ds-episode b{font-size:17px;font-weight:400}.ds-episode:hover{background:var(--selected,#d7e9ee)}.ds-episode:focus-visible{outline:2px solid var(--accent,#007d83);outline-offset:3px}"
+    },
+    {
+      "name": "事件标签",
+      "kind": "chip",
+      "refersTo": "event-tag",
+      "description": "静态事件标签使用真实记录名称。",
+      "html": "<span class=\"ds-event\">reward_success</span>",
+      "css": ".ds-event{font:13px system-ui,\"Noto Sans SC\",\"Microsoft YaHei\",sans-serif;color:var(--ink,#183244);display:inline-block;font-size:12px;padding:4px 6px;background:var(--selected,#d7e9ee)}"
+    },
+    {
+      "name": "连续分析面",
+      "kind": "custom",
+      "refersTo": "analysis-panel",
+      "description": "分隔线建立结构，不添加卡片投影。",
+      "html": "<section class=\"ds-panel\"><h2>飞行轨迹</h2><div>轨迹、时间轴与终点速度共享一个工作面。</div></section>",
+      "css": ".ds-panel{font:13px system-ui,\"Noto Sans SC\",\"Microsoft YaHei\",sans-serif;color:var(--ink,#183244);background:var(--paper,#fff);border-top:2px solid var(--ink,#183244);max-width:480px}.ds-panel h2{font-size:14px;font-weight:650;margin:0;padding:8px 12px;border-bottom:1px solid var(--line,#c5d2dc);min-height:28px}.ds-panel div{padding:16px 12px;color:var(--muted,#526777)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "飞行分析台",
+    "overview": "飞行分析台把离线回合当作可逐帧检验的测量记录。浅冷灰工作面、深海军蓝结构线和窄目录形成稳定框架；轨迹、奖励与时间共享清晰的阅读顺序。\n\n视觉密度服务于操作与比对。实体青色与目标赭橙保持含义，测量值采用等宽数字；信息依靠对齐、分隔线与小幅底色变化组织。",
+    "keyCharacteristics": [
+      "连续工作面，分区依靠边界和对齐。",
+      "轨迹与奖励保持邻接，时间轴紧跟轨迹。",
+      "实体色稳定，数值使用等宽字体和 tabular-nums。"
+    ],
+    "rules": [
+      {
+        "name": "The Continuous Worksurface Rule",
+        "body": "常驻分析区域以平面底色和分隔线组织，阴影仅用于模态层。",
+        "section": "elevation"
+      },
+      {
+        "name": "The Stable Signal Rule",
+        "body": "实体和通道在轨迹、图例、曲线与数值中保持相同颜色含义；比较回合同时使用线型区分。",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do 使用浅色工作面、海军蓝结构和稳定的实体配色。",
+      "Do 保留时间单位、数据来源与记录结束状态；A/B 曲线同时用实线和虚线区分。",
+      "Do 为键盘操作提供可见焦点，为触控保留更大的操作目标。",
+      "Do 在窄屏将分析区纵排，并限制目录高度。"
+    ],
+    "donts": [
+      "Don't 使用通用 SaaS 模板式营销大标题、渐变或圆角卡片阵列。",
+      "Don't 用颜色作为比较回合和信号状态的唯一线索。",
+      "Don't 为日常分区添加悬浮投影或装饰图标。"
+    ]
+  }
+}
