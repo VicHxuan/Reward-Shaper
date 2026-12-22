@@ -1,53 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { entityColor, terminalVelocity } from "./velocity";
+import { velocityAt } from "./velocity";
+import { sceneVectors } from "./sceneVectors";
 import { series } from "./types";
 import { Plot } from "./Plot";
-import type { Episode, Frame, SceneEntity } from "./types";
-
-function fallback(entity: SceneEntity) {
-  const group = new THREE.Group();
-  const material = new THREE.MeshStandardMaterial({
-    color: entityColor(entity),
-    roughness: 0.55,
-    metalness: 0.2,
-  });
-  function box(x: number, y: number, z: number) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(x, y, z), material);
-    group.add(mesh);
-    return mesh;
-  }
-  const [x, y, z] = entity.size;
-  if (entity.shape === "sphere")
-    group.add(
-      new THREE.Mesh(new THREE.SphereGeometry(x / 2, 24, 16), material),
-    );
-  else if (entity.shape === "drone") {
-    box(x * 0.5, y * 0.24, z);
-    const a = box(x, y * 0.08, z * 0.35);
-    a.rotation.z = Math.PI / 4;
-    const b = box(x, y * 0.08, z * 0.35);
-    b.rotation.z = -Math.PI / 4;
-    for (const sx of [-1, 1])
-      for (const sy of [-1, 1]) {
-        const rotor = new THREE.Mesh(
-          new THREE.CylinderGeometry(x * 0.17, x * 0.17, z * 0.1, 24),
-          material,
-        );
-        rotor.rotation.x = Math.PI / 2;
-        rotor.position.set(sx * x * 0.32, sy * y * 0.32, z * 0.4);
-        group.add(rotor);
-      }
-  } else if (entity.shape === "plane") {
-    box(x, y * 0.1, z);
-    box(x * 0.22, y, z * 0.25);
-    const tail = box(x * 0.18, y * 0.35, z * 0.3);
-    tail.position.x = -x * 0.4;
-  } else box(x, y, z);
-  return group;
-}
+import { disposeScene, marker, sceneAssets, setPose } from "./sceneAssets";
+import { sceneTrack } from "./sceneTrack";
+import type { Episode, Frame } from "./types";
+import "./scene.css";
 
 type Props = {
   episode: Episode;
@@ -58,6 +19,13 @@ type Props = {
   trails: boolean;
   resetKey: number;
   velocities: boolean;
+  primaryId?: string;
+  obstaclesVisible?: boolean;
+  cloudsVisible?: boolean;
+  liveVelocity?: boolean;
+  logColor?: boolean;
+  colorBounds?: [number, number];
+  colorValues?: (number | null)[];
   colorField?: string;
   cumulative?: boolean;
   colorDomain?: [number, number];
@@ -122,14 +90,48 @@ function SpatialScene({
   trails,
   resetKey,
   velocities,
+  primaryId,
+  obstaclesVisible = true,
+  cloudsVisible = true,
+  liveVelocity = true,
+  logColor = false,
+  colorBounds,
+  colorValues,
   colorField = "",
   cumulative = false,
   colorDomain = [-1, 1],
   onSeek,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
-  const current = useRef({ frame, mode, scale, trails, velocities });
-  current.current = { frame, mode, scale, trails, velocities };
+  const sceneSpec = episode.header.scene;
+  const primary =
+    sceneSpec.entities.find((e) => e.id === primaryId) ??
+    sceneSpec.entities.find((e) => e.id === sceneSpec.primary) ??
+    sceneSpec.entities.find((e) => e.role !== "obstacle") ??
+    sceneSpec.entities[0];
+  const velocity = velocityAt(episode, primary, frame.step_index + 1);
+  const state = {
+    frame,
+    mode,
+    scale,
+    trails,
+    velocities,
+    liveVelocity,
+    primary,
+    velocity,
+    obstaclesVisible,
+    cloudsVisible,
+  };
+  const current = useRef(state);
+  current.current = state;
+  const values = useMemo(
+    () =>
+      colorField
+        ? (colorValues ?? series(episode, colorField, cumulative))
+        : null,
+    [episode, colorField, colorValues, cumulative],
+  );
+  const tracks = useRef(new Map<string, ReturnType<typeof sceneTrack>>());
   const seekRef = useRef(onSeek);
   seekRef.current = onSeek;
   const reset = useRef<() => void>(() => {});
@@ -162,31 +164,21 @@ function SpatialScene({
     for (const f of episode.frames)
       for (const p of Object.values(f.entities))
         bounds.expandByPoint(new THREE.Vector3(...p.position));
-    const motionBounds = new THREE.Box3();
-    for (const spec of episode.header.scene.entities) {
-      const first = new THREE.Vector3(
-        ...episode.frames[0].entities[spec.id].position,
-      );
-      if (
-        episode.frames.some(
-          (f) =>
-            first.distanceToSquared(
-              new THREE.Vector3(...f.entities[spec.id].position),
-            ) > 1e-8,
-        )
-      ) {
-        for (const f of episode.frames)
-          motionBounds.expandByPoint(
-            new THREE.Vector3(...f.entities[spec.id].position),
-          );
-      }
-    }
-    if (motionBounds.isEmpty()) motionBounds.copy(bounds);
-    const motionCenter = motionBounds.getCenter(new THREE.Vector3());
-    const motionExtent = Math.max(
-      2,
-      motionBounds.getSize(new THREE.Vector3()).length(),
+
+    const obstacles = new THREE.Group(),
+      clouds = new THREE.Group();
+    scene.add(obstacles, clouds);
+    const assets = sceneAssets(path, (name) =>
+      setAssetWarning("资源加载失败 · " + name),
     );
+    for (const spec of episode.header.scene.obstacles ?? []) {
+      const object = assets.object({ ...spec, role: "obstacle" });
+      setPose(object, spec);
+      obstacles.add(object);
+      bounds.expandByObject(object);
+    }
+    for (const spec of episode.header.scene.pointclouds ?? [])
+      void assets.cloud(spec, clouds);
     const center = bounds.getCenter(new THREE.Vector3()),
       extent = Math.max(8, bounds.getSize(new THREE.Vector3()).length());
     const grid = new THREE.GridHelper(
@@ -200,235 +192,58 @@ function SpatialScene({
     scene.add(grid);
     const axes = new THREE.AxesHelper(extent * 0.08);
     scene.add(axes);
-    const entities = new Map<string, THREE.Group>(),
-      lines = new Map<string, THREE.Line>();
-    let disposed = false;
+
+    const entities = new Map<string, THREE.Group>();
+    const paths = tracks.current;
     for (const spec of episode.header.scene.entities) {
-      const group = new THREE.Group(),
-        proxy = fallback(spec);
-      group.add(proxy);
-      scene.add(group);
+      const group = assets.object(spec);
       entities.set(spec.id, group);
-      const marker = new THREE.Points(
-        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]),
-        new THREE.PointsMaterial({
-          color: entityColor(spec),
-          size: 6,
-          sizeAttenuation: false,
-          depthTest: false,
-        }),
-      );
-      scene.add(marker);
-      group.userData.marker = marker;
-      if (spec.asset)
-        new GLTFLoader().load(
-          `/api/asset?episode=${encodeURIComponent(path)}&asset=${encodeURIComponent(spec.asset)}`,
-          (gltf) => {
-            if (disposed) {
-              gltf.scene.traverse((o) => {
-                if (o instanceof THREE.Mesh) {
-                  o.geometry.dispose();
-                  const m = Array.isArray(o.material)
-                    ? o.material
-                    : [o.material];
-                  m.forEach((x) => x.dispose());
-                }
-              });
-              return;
-            }
-            // GLB models use the documented local +X forward / +Z up convention.
-            proxy.visible = false;
-            group.add(gltf.scene);
-          },
-          undefined,
-          () => {
-            if (!disposed) setAssetWarning("部分模型不可用，已使用基础几何体");
-          },
-        );
-      const values = colorField ? series(episode, colorField, cumulative) : [];
-      const vertices: number[] = [],
-        shades: number[] = [];
-      for (let i = 1; i < episode.frames.length; i++) {
-        vertices.push(
-          ...episode.frames[i - 1].entities[spec.id].position,
-          ...episode.frames[i].entities[spec.id].position,
-        );
-        const value = values[i];
-        const color = new THREE.Color(entityColor(spec));
-        if (colorField) {
-          color.set(value == null ? "#89949b" : "#e6ecef");
-          if (value != null)
-            color.lerp(
-              new THREE.Color(value < 0 ? "#a52b39" : "#007d83"),
-              Math.min(
-                1,
-                Math.abs(value) /
-                  (value < 0 ? Math.abs(colorDomain[0]) : colorDomain[1]),
-              ),
-            );
-        }
-        shades.push(color.r, color.g, color.b, color.r, color.g, color.b);
+      if (spec.role === "obstacle") {
+        obstacles.add(group);
+      } else {
+        scene.add(group);
+        if (spec.shape !== "point") group.add(marker(spec));
+        paths.set(spec.id, sceneTrack(scene, episode, spec));
       }
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute(
-        "position",
-        new THREE.Float32BufferAttribute(vertices, 3),
-      );
-      geometry.setAttribute(
-        "color",
-        new THREE.Float32BufferAttribute(shades, 3),
-      );
-      const ghost = new THREE.LineSegments(
-        geometry.clone(),
-        new THREE.LineBasicMaterial({
-          vertexColors: true,
-          transparent: true,
-          opacity: colorField ? 0.6 : 0.12,
-        }),
-      );
-      const line = new THREE.LineSegments(
-        geometry,
-        new THREE.LineBasicMaterial({ vertexColors: true }),
-      );
-      const samples = new THREE.Points(
-        geometry.clone(),
-        new THREE.PointsMaterial({
-          vertexColors: true,
-          size: 3,
-          sizeAttenuation: false,
-        }),
-      );
-      samples.visible = !!colorField;
-      group.userData.samples = samples;
-      scene.add(ghost, line, samples);
-      lines.set(spec.id, line);
-      group.userData.ghost = ghost;
     }
-    const last = episode.frames.at(-1)!;
-    const finalBounds = new THREE.Box3();
-    for (const pose of Object.values(last.entities))
-      finalBounds.expandByPoint(new THREE.Vector3(...pose.position));
-    const finalExtent = Math.max(
-      6,
-      finalBounds.getSize(new THREE.Vector3()).length(),
-    );
-    const finalVelocities = episode.header.scene.entities.map((spec) => ({
-      spec,
-      ...terminalVelocity(episode, spec),
-    }));
-    const maxSpeed = Math.max(1, ...finalVelocities.map((v) => v.speed ?? 0));
-    const largestModel = Math.max(
-      ...episode.header.scene.entities.map((spec) => Math.max(...spec.size)),
-    );
-    const arrowScale =
-      (Math.max(finalExtent, largestModel * 2) * 2.5) / maxSpeed;
-    const arrows: THREE.Group[] = [];
-    for (const [velocityIndex, v] of finalVelocities.entries()) {
-      if (!v.direction || !v.speed) continue;
-      const length = v.speed * arrowScale;
-      const origin = new THREE.Vector3(...last.entities[v.spec.id].position);
-      const direction = new THREE.Vector3(...v.direction);
-      const end = origin.clone().addScaledVector(direction, length);
-      finalBounds.expandByPoint(end);
-      const visual = new THREE.Group();
-      const headLength = Math.min(length * 0.25, finalExtent * 0.22);
-      const shaftLength = length - headLength;
-      const arrow = new THREE.ArrowHelper(
-        new THREE.Vector3(...v.direction),
-        new THREE.Vector3(...last.entities[v.spec.id].position),
-        length,
-        entityColor(v.spec),
-        headLength,
-        Math.min(length * 0.15, finalExtent * 0.12),
-      );
-      for (const part of [arrow.line, arrow.cone]) {
-        const material = part.material as THREE.Material;
-        material.depthTest = false;
-        part.renderOrder = 10;
-      }
-      // A world-space shaft remains visible where WebGL line widths are fixed at 1 px.
-      arrow.line.visible = false;
-      const shaft = new THREE.Mesh(
-        new THREE.CylinderGeometry(
-          finalExtent * 0.02,
-          finalExtent * 0.02,
-          shaftLength,
-          8,
-        ),
-        new THREE.MeshBasicMaterial({
-          color: entityColor(v.spec),
-          depthTest: false,
-        }),
-      );
-      shaft.position.copy(origin).addScaledVector(direction, shaftLength / 2);
-      shaft.quaternion.setFromUnitVectors(
-        new THREE.Vector3(0, 1, 0),
-        direction,
-      );
-      shaft.renderOrder = 10;
-      const labelCanvas = document.createElement("canvas");
-      labelCanvas.width = 384;
-      labelCanvas.height = 96;
-      const ctx = labelCanvas.getContext("2d")!;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, 384, 96);
-      ctx.fillStyle = entityColor(v.spec);
-      ctx.font = "600 40px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(
-        `${v.spec.label ?? v.spec.id} ${v.speed.toFixed(1)} m/s`,
-        192,
-        48,
-        368,
-      );
-      const labelTexture = new THREE.CanvasTexture(labelCanvas);
-      labelTexture.colorSpace = THREE.SRGBColorSpace;
-      const label = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: labelTexture,
-          toneMapped: false,
-          depthTest: false,
-          sizeAttenuation: false,
-        }),
-      );
-      label.position.copy(end);
-      label.center.set(0.5, velocityIndex % 2 === 0 ? -1 : 2);
-      label.scale.set(0.28, 0.07, 1);
-      label.renderOrder = 11;
-      visual.add(shaft, arrow, label);
-      scene.add(visual);
-      arrows.push(visual);
-    }
-    const finalCenter = finalBounds.getCenter(new THREE.Vector3());
-    const vectorExtent =
-      finalBounds.getSize(new THREE.Vector3()).length() * 1.15;
+
+    const vectors = sceneVectors(scene, episode, bounds);
+    const { finalCenter, vectorExtent, largestModel } = vectors;
     let previousMode = "",
+      previousPrimary = "",
       lastFollow: THREE.Vector3 | null = null;
     reset.current = () => {
+      const { mode, primary, scale } = current.current;
+      const aspect =
+        Math.min(1, element.clientWidth / (element.clientHeight || 1)) || 1;
+      const distance = extent / aspect;
       camera.position
         .copy(center)
-        .add(new THREE.Vector3(extent * 0.7, -extent * 0.8, extent * 0.6));
+        .add(
+          new THREE.Vector3(distance * 0.75, -distance * 0.85, distance * 0.65),
+        );
       controls.target.copy(center);
-      if (current.current.mode === "top")
+      axes.scale.setScalar(1);
+      if (mode === "top")
         camera.position
           .copy(center)
-          .add(new THREE.Vector3(0, -0.001, extent * 1.2));
-      axes.scale.setScalar(
-        current.current.mode === "path" ? motionExtent / extent : 1,
-      );
-      if (current.current.mode === "path") {
+          .add(new THREE.Vector3(0, -0.001, distance * 1.3));
+      if (mode === "path") {
+        const motionBounds = paths.get(primary.id)?.bounds ?? bounds;
+        const motionCenter = motionBounds.getCenter(new THREE.Vector3());
+        const motionExtent = Math.max(
+          2,
+          motionBounds.getSize(new THREE.Vector3()).length(),
+        );
+        axes.scale.setScalar(motionExtent / extent);
         camera.position
           .copy(motionCenter)
-          .add(new THREE.Vector3(0, -0.001, motionExtent * 1.3));
+          .add(new THREE.Vector3(0, -0.001, (motionExtent * 1.3) / aspect));
         controls.target.copy(motionCenter);
       }
-      if (current.current.mode === "terminal") {
-        const distance = Math.max(
-          vectorExtent,
-          largestModel * current.current.scale * 2,
-          8,
-        );
+      if (mode === "terminal") {
+        const distance =
+          Math.max(vectorExtent, largestModel * scale * 2, 8) / aspect;
         camera.position
           .copy(finalCenter)
           .add(new THREE.Vector3(distance, -distance * 1.3, distance));
@@ -436,7 +251,6 @@ function SpatialScene({
       }
       lastFollow = null;
     };
-    reset.current();
     const resize = new ResizeObserver(() => {
       const w = element.clientWidth,
         h = element.clientHeight;
@@ -470,10 +284,12 @@ function SpatialScene({
         ),
         camera,
       );
-      const targets = [
-        ...lines.values(),
-        ...[...entities.values()].map((g) => g.userData.ghost as THREE.Line),
-      ].filter((l) => l.visible);
+
+      const targets = [...paths.values()]
+        .flatMap((track) => [track.line, track.ghost])
+        .filter((l) => l.visible);
+      raycaster.params.Line!.threshold =
+        camera.position.distanceTo(controls.target) * 0.006;
       const hit = raycaster.intersectObjects(targets, false)[0];
       if (hit?.index != null) {
         const i = Math.min(
@@ -486,46 +302,35 @@ function SpatialScene({
     renderer.domElement.addEventListener("pointerdown", down);
     renderer.domElement.addEventListener("pointerup", up);
     let raf = 0;
+
     const animate = () => {
       const data = current.current;
-      for (const arrow of arrows)
-        arrow.visible = data.velocities && data.frame.t_ns === last.t_ns;
-      element.dataset.velocityArrows = String(
-        arrows.filter((arrow) => arrow.visible).length,
-      );
-      if (data.mode !== previousMode) {
+      if (
+        data.mode !== previousMode ||
+        (previousPrimary !== data.primary.id &&
+          (data.mode === "path" || data.mode === "follow"))
+      )
         reset.current();
-        if (data.mode === "top") {
-          camera.position
-            .copy(center)
-            .add(new THREE.Vector3(0, -0.001, extent * 1.2));
-        }
-        previousMode = data.mode;
-      }
+      previousMode = data.mode;
+      previousPrimary = data.primary.id;
+      obstacles.visible = data.obstaclesVisible;
+      clouds.visible = data.cloudsVisible;
       for (const [id, group] of entities) {
         const pose = data.frame.entities[id];
-        group.position.set(...pose.position);
-        (group.userData.marker as THREE.Points).position.copy(group.position);
-        const [w, x, y, z] = pose.orientation;
-        group.quaternion.set(x, y, z, w);
-        group.scale.set(...pose.scale).multiplyScalar(data.scale);
-        lines
-          .get(id)!
-          .geometry.setDrawRange(0, (data.frame.step_index + 1) * 2);
-        lines.get(id)!.visible = data.trails;
-        const samples = group.userData.samples as THREE.Points;
-        samples.visible = data.trails && !!colorField;
-        samples.geometry.setDrawRange(0, (data.frame.step_index + 1) * 2);
-        (group.userData.ghost as THREE.Line).visible = data.trails;
+        setPose(group, pose);
+        const track = paths.get(id);
+        group.scale.set(...pose.scale).multiplyScalar(track ? data.scale : 1);
+        track?.show(data.frame.step_index + 1, data.trails);
       }
+      const selected = entities.get(data.primary.id)!;
+      const p = selected.position;
       if (data.mode === "follow") {
-        const p = new THREE.Vector3(
-          ...data.frame.entities[episode.header.scene.entities[0].id].position,
-        );
         if (lastFollow) camera.position.add(p.clone().sub(lastFollow));
         else {
-          const spec = episode.header.scene.entities[0];
-          const distance = Math.max(3, Math.max(...spec.size) * data.scale * 8);
+          const distance = Math.max(
+            3,
+            Math.max(...data.primary.size) * data.scale * 8,
+          );
           camera.position
             .copy(p)
             .add(
@@ -533,52 +338,88 @@ function SpatialScene({
             );
         }
         controls.target.copy(p);
-        lastFollow = p;
+        lastFollow = p.clone();
       } else lastFollow = null;
       controls.update();
+      const count = String(vectors.update(data, selected, camera));
+      if (element.dataset.velocityArrows !== count)
+        element.dataset.velocityArrows = count;
       renderer.render(scene, camera);
       raf = requestAnimationFrame(animate);
     };
     animate();
     return () => {
-      disposed = true;
+      assets.abort();
+      paths.clear();
       cancelAnimationFrame(raf);
       resize.disconnect();
       controls.dispose();
       renderer.domElement.removeEventListener("pointerdown", down);
       renderer.domElement.removeEventListener("pointerup", up);
-      scene.traverse((o) => {
-        if (o instanceof THREE.Sprite) {
-          o.material.map?.dispose();
-          o.material.dispose();
-        }
-        if (
-          o instanceof THREE.Mesh ||
-          o instanceof THREE.Line ||
-          o instanceof THREE.Points
-        ) {
-          o.geometry.dispose();
-          const m = Array.isArray(o.material) ? o.material : [o.material];
-          m.forEach((x) => x.dispose());
-        }
-      });
+      disposeScene(scene);
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [episode, path, colorField, cumulative, colorDomain[0], colorDomain[1]]);
+  }, [episode, path]);
+  useEffect(() => {
+    for (const [id, track] of tracks.current)
+      track.recolor(
+        primary.id === id ? values : null,
+        colorDomain[0],
+        colorDomain[1],
+        logColor,
+        colorBounds,
+      );
+  }, [
+    episode,
+    path,
+    values,
+    colorDomain[0],
+    colorDomain[1],
+    primary.id,
+    logColor,
+    colorBounds,
+  ]);
   useEffect(() => {
     reset.current();
   }, [resetKey]);
+  const source =
+    velocity.source === "recorded"
+      ? "记录值"
+      : velocity.source === "estimated"
+        ? "差分估计"
+        : "速度不可用";
+  const speed =
+    velocity.speed !== null ? velocity.speed.toFixed(2) + " m/s" : "";
+  const components = velocity.vector?.map((n) => n.toFixed(2)).join(", ");
+  const subject = primary.label ?? primary.id;
+  const description = liveVelocity
+    ? [subject, source, speed, components].join(" ")
+    : "";
   return (
     <div
       className="scene-host"
       ref={host}
       data-testid="scene"
       role="img"
-      aria-label="三维轨迹回放；末帧速度的数值和方向见下方终点速度区"
+      aria-label={["三维轨迹回放", description, error, assetWarning]
+        .filter(Boolean)
+        .join(" · ")}
     >
       {error && <div className="scene-warning">{error}</div>}
-      {assetWarning && <div className="asset-warning">{assetWarning}</div>}
+      <div className="scene-readout">
+        {assetWarning && <div className="asset-warning">{assetWarning}</div>}
+        {liveVelocity && (
+          <div className="scene-motion" data-testid="scene-velocity">
+            <div>
+              <strong>{subject}</strong>
+              <span>{speed}</span>
+              <span className="scene-source">{source}</span>
+            </div>
+            {components && <div>XYZ [{components}]</div>}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

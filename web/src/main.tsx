@@ -17,13 +17,16 @@ import { DeleteDialog } from "./DeleteDialog";
 import { TerminalVectors } from "./TerminalVectors";
 import { entityColor } from "./velocity";
 import { Scene } from "./Scene";
+import { RolloutPanel, useRollout } from "./rollout";
+import { ProfileEditor, useEditor } from "./ProfileEditor";
+import { Statistics } from "./Statistics";
 import { Plot } from "./Plot";
 import { RewardStack } from "./RewardStack";
 import {
   Episode,
   Run,
   ProfileOption,
-  Definition,
+  channels,
   indexAt,
   number,
   series,
@@ -92,10 +95,19 @@ function App() {
     [runId, setRunId] = useState(route.get("run") ?? ""),
     [path, setPath] = useState(route.get("bag") ?? ""),
     [comparePath, setComparePath] = useState(route.get("compare") ?? "");
-  const [episode, setEpisode] = useState<Episode | null>(null),
+  const [expanded, setExpanded] = useState(false);
+  const [primaryId, setPrimaryId] = useState("");
+  const [liveVelocity, setLiveVelocity] = useState(true);
+  const [obstaclesVisible, setObstaclesVisible] = useState(true);
+  const [logColor, setLogColor] = useState(route.get("scale") === "log");
+  const [cloudsVisible, setCloudsVisible] = useState(true);
+  const [source, setEpisode] = useState<Episode | null>(null),
     [compare, setCompare] = useState<Episode | null>(null),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(false);
+  const editor = useEditor(source);
+  const { episode } = editor;
+  const rollout = useRollout(episode, compare, path, route);
   const [time, setTime] = useState(Math.max(0, Number(route.get("time")) || 0)),
     [playing, setPlaying] = useState(false),
     [speed, setSpeed] = useState(
@@ -112,9 +124,14 @@ function App() {
     ),
     [trails, setTrails] = useState(layout.trails !== false),
     [resetKey, setResetKey] = useState(0);
+  const initialTab = route.get("tab") ?? layout.tab;
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState("all"),
-    [tab, setTab] = useState(layout.tab === "signals" ? "signals" : "rewards"),
+    [tab, setTab] = useState(
+      ["signals", "rollout", "statistics", "editor"].includes(initialTab ?? "")
+        ? initialTab!
+        : "rewards",
+    ),
     [cumulative, setCumulative] = useState(layout.cumulative === true);
   const [hidden, setHidden] = useState<string[]>(
     Array.isArray(layout.hidden)
@@ -210,6 +227,7 @@ function App() {
     setPlaying(false);
     if (loadedPath.current !== path) {
       setEpisode(null);
+      setPrimaryId("");
       setTime(0);
       setRange(null);
       loadedPath.current = path;
@@ -234,7 +252,9 @@ function App() {
         if (display?.trajectory_color) setColorField(display.trajectory_color);
         else
           setColorField((key) =>
-            key === "total" || key in data.header.rewards ? key : "",
+            key.startsWith("rollout:") || key in channels(data, null)
+              ? key
+              : "",
           );
       })
       .catch((e) => {
@@ -277,6 +297,19 @@ function App() {
       compare_result: compareKey,
       time: String(time),
       color: colorField,
+      tab,
+      scale: logColor ? "log" : "",
+      from: rollout.options.start ? String(rollout.options.start) : "",
+      to:
+        rollout.options.end !== episode.frames.length - 2
+          ? String(rollout.options.end)
+          : "",
+      gamma: rollout.options.gamma?.toString(),
+      lambda: rollout.options.lambda?.toString(),
+      bootstrap: rollout.options.bootstrap ? "" : "0",
+      context: rollout.options.mode === "original" ? "original" : "",
+      norm: rollout.options.normalization,
+      critic: rollout.options.head,
     })) {
       if (value) q.set(key, value);
     }
@@ -288,6 +321,9 @@ function App() {
     comparePath,
     compareKey,
     time,
+    tab,
+    logColor,
+    rollout.options,
     colorField,
     playing,
     loading,
@@ -349,30 +385,27 @@ function App() {
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   });
-  const definitions = useMemo<Record<string, Definition>>(
-    () =>
-      episode
-        ? {
-            total: { label: "Total reward", unit: "" },
-            ...episode.header.rewards,
-            ...Object.fromEntries(
-              Object.entries(episode.header.signal_definitions).map(
-                ([k, v]) => ["signal:" + k, v],
-              ),
-            ),
-            ...Object.fromEntries(
-              Object.keys(episode.frames[1]?.actions ?? {}).map((k) => [
-                "action:" + k,
-                { label: k, unit: "action" },
-              ]),
-            ),
-          }
-        : {},
-    [episode],
+  const definitions = useMemo(
+    () => channels(episode, compare),
+    [episode, compare],
   );
-  const keys = Object.keys(definitions).filter((k) =>
-    tab === "rewards" ? !k.includes(":") : k.includes(":"),
-  );
+  const curves = tab === "rewards" || tab === "signals";
+  const keys = curves
+    ? Object.keys(definitions).filter((k) =>
+        tab === "rewards" ? !k.includes(":") : k.includes(":"),
+      )
+    : [];
+  const scene = episode?.header.scene;
+  const objects = scene?.entities.filter((e) => e.role !== "obstacle") ?? [];
+  const scenes = [scene, compare?.header.scene];
+  const primary = primaryId || scene?.primary || objects[0]?.id;
+  const sceneOptions = {
+    primaryId: primary,
+    obstaclesVisible,
+    cloudsVisible,
+    liveVelocity,
+    logColor,
+  };
   const rewardColors = useMemo(
     () =>
       Object.fromEntries(
@@ -404,27 +437,46 @@ function App() {
         .includes(query.toLowerCase()) &&
       (filter === "all" || (filter === "complete" ? e.complete : !e.complete)),
   );
-  const events =
-    episode?.frames.flatMap((f) =>
-      f.events.map((label) => ({ label, time: f.t_ns / 1e9 })),
-    ) ?? [];
+  const events = useMemo(
+    () =>
+      episode?.frames.flatMap((f) =>
+        f.events.map((label) => ({ label, time: f.t_ns / 1e9 })),
+      ) ?? [],
+    [episode],
+  );
   const cumulativeValues = useMemo(
     () => (episode ? series(episode, "total", true) : []),
     [episode],
   );
   const elapsedReturn = cumulativeValues[frameIndex];
-  const colorDomain = useMemo<[number, number]>(() => {
-    const values = [episode, compare].flatMap((e) =>
-      e && colorField
-        ? series(e, colorField, cumulative).filter(
-            (v): v is number => v != null,
-          )
-        : [],
-    );
+  const rolloutField = colorField.startsWith("rollout:")
+    ? colorField.slice(8)
+    : "";
+  const [colorA, colorB, colorDomain] = useMemo(() => {
     let extent = 0;
-    for (const v of values) extent = Math.max(extent, Math.abs(v));
-    return [-extent || -1, extent || 1];
-  }, [episode, compare, colorField, cumulative]);
+    const values = [episode, compare].map((item, index) => {
+      if (!item || !colorField) return;
+      const column = rolloutField
+        ? ((index ? rollout.compareSeries : rollout.series)[rolloutField] ?? [])
+        : series(item, colorField, cumulative);
+      for (const v of column)
+        if (v != null) extent = Math.max(extent, Math.abs(v));
+      return column;
+    });
+    return [
+      values[0],
+      values[1],
+      [-extent || -1, extent || 1] as [number, number],
+    ] as const;
+  }, [
+    episode,
+    compare,
+    colorField,
+    cumulative,
+    rolloutField,
+    rollout.series,
+    rollout.compareSeries,
+  ]);
   const exportCsv = () => {
     if (!episode) return;
     const names = Object.keys(episode.header.rewards);
@@ -491,7 +543,15 @@ function App() {
         </div>
       </header>
       <div className="workspace">
-        <aside className="sidebar">
+        <aside className={"sidebar" + (expanded ? " expanded" : "")}>
+          <button
+            className="compact-directory"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <span>{expanded ? "收起目录" : "切换回合"}</span>
+            <span>{episode?.header.episode_id}</span>
+          </button>
           <h2 className="library-heading">录制目录</h2>
           <label className="field-label" htmlFor="run-select">
             实验运行
@@ -713,7 +773,13 @@ function App() {
                   </label>
                 )}
                 <span>
-                  {episode.analysis ? "固定轨迹 · 候选奖励" : "原始记录"}
+                  {editor.dirty
+                    ? editor.preview
+                      ? "A · 调权预览，尚未保存"
+                      : "参数尚未保存"
+                    : episode.analysis
+                      ? "固定轨迹 · 候选奖励"
+                      : "原始记录"}
                 </span>
               </section>
               {profiles.some((p) => p.ready === false) && (
@@ -749,9 +815,33 @@ function App() {
                   )}
                 </div>
               )}
+              {compare?.analysis && (
+                <div className="analysis-status">
+                  B ·{" "}
+                  {compare.analysis.profile.label ??
+                    compare.analysis.profile.id}
+                  {Object.entries(compare.analysis.capabilities)
+                    .filter(([, v]) => !v.available)
+                    .map(([k, v]) => (
+                      <p key={k}>
+                        {k} 缺少 {v.missing.join("、")}
+                      </p>
+                    ))}
+                  {comparisonFrame?.coverage != null &&
+                    comparisonFrame.coverage < 1 && (
+                      <p>
+                        本步覆盖率 {Math.round(comparisonFrame.coverage * 100)}%
+                        · 已知项小计 {number(comparisonFrame.known_sum)}
+                      </p>
+                    )}
+                </div>
+              )}
               <div className="stats">
                 <div>
-                  <span>当前 STEP</span>
+                  <span>
+                    当前帧 ·{" "}
+                    {frameIndex ? "STEP " + frame!.step_index : "初始状态"}
+                  </span>
                   <b data-testid="step-value">
                     {frameIndex}
                     <small> / {episode.summary.steps}</small>
@@ -790,14 +880,19 @@ function App() {
                 </div>
               </div>
               <div className="inspect-grid">
-                <section className="scene-panel">
+                <section className="scene-panel" id="playback" tabIndex={-1}>
                   <div className="panel-heading">
                     <h2>
                       {episode.header.scene.entities.length
                         ? "轨迹分布"
                         : "状态序列"}
                     </h2>
-                    <span className="badge">状态回放 · Z-UP</span>
+                    <a className="panel-link" href="#plots">
+                      查看分析
+                    </a>
+                    <span className="badge">
+                      {scene?.entities.length ? "世界坐标 · Z-UP" : "原始采样"}
+                    </span>
                   </div>
                   {episode.header.scene.entities.length > 0 && (
                     <div className="scene-toolbar">
@@ -855,6 +950,56 @@ function App() {
                       >
                         <RotateCcw aria-hidden="true" size={15} />
                       </button>
+                      {objects.length > 1 && (
+                        <label>
+                          主体
+                          <select
+                            aria-label="主轨迹"
+                            value={primary}
+                            onChange={(e) => setPrimaryId(e.target.value)}
+                          >
+                            {objects.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.label ?? o.id}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={liveVelocity}
+                          onChange={(e) => setLiveVelocity(e.target.checked)}
+                        />
+                        当前速度
+                      </label>
+                      {scenes.some(
+                        (s) =>
+                          s?.obstacles?.length ||
+                          s?.entities.some((e) => e.role === "obstacle"),
+                      ) && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={obstaclesVisible}
+                            onChange={(e) =>
+                              setObstaclesVisible(e.target.checked)
+                            }
+                          />
+                          障碍物
+                        </label>
+                      )}
+                      {scenes.some((s) => s?.pointclouds?.length) && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={cloudsVisible}
+                            onChange={(e) => setCloudsVisible(e.target.checked)}
+                          />
+                          点云
+                        </label>
+                      )}
                       <label className="trajectory-color-control">
                         轨迹着色
                         <select
@@ -870,13 +1015,33 @@ function App() {
                           }}
                         >
                           <option value="">实体颜色</option>
-                          <option value="total">Total reward</option>
-                          {Object.entries(episode.header.rewards).map(
-                            ([k, v]) => (
-                              <option key={k} value={k}>
-                                {v.label ?? k}
-                              </option>
+                          {["奖励", "状态 / 动作", "Rollout"].map(
+                            (name, group) => (
+                              <optgroup label={name} key={name}>
+                                {group === 2
+                                  ? Object.entries(rollout.labels).map(
+                                      ([k, label]) => (
+                                        <option key={k} value={"rollout:" + k}>
+                                          {label}
+                                        </option>
+                                      ),
+                                    )
+                                  : Object.entries(definitions)
+                                      .filter(
+                                        ([k]) => k.includes(":") === !!group,
+                                      )
+                                      .map(([k, v]) => (
+                                        <option key={k} value={k}>
+                                          {v.label ?? k}
+                                        </option>
+                                      ))}
+                              </optgroup>
                             ),
+                          )}
+                          {rolloutField && !rollout.labels[rolloutField] && (
+                            <option value={colorField} disabled>
+                              {rolloutField} · 本段无数据
+                            </option>
                           )}
                         </select>
                       </label>
@@ -885,7 +1050,12 @@ function App() {
                   <div className={"scene-pair " + (compare ? "split" : "")}>
                     <div className="scene-cell">
                       <Scene
-                        episode={episode}
+                        {...sceneOptions}
+                        colorBounds={
+                          rolloutField ? rollout.result?.bounds : undefined
+                        }
+                        colorValues={colorA}
+                        episode={source!}
                         frame={frame!}
                         path={path}
                         mode={mode}
@@ -909,6 +1079,13 @@ function App() {
                     {compare && comparisonFrame && (
                       <div className="scene-cell">
                         <Scene
+                          {...sceneOptions}
+                          colorBounds={
+                            rolloutField
+                              ? rollout.comparison?.bounds
+                              : undefined
+                          }
+                          colorValues={colorB}
                           episode={compare}
                           frame={comparisonFrame}
                           path={comparePath}
@@ -934,13 +1111,39 @@ function App() {
                   </div>
                   {colorField && (
                     <div className="reward-color-legend">
+                      <select
+                        value={logColor ? "log" : "linear"}
+                        aria-label="轨迹色阶"
+                        onChange={(e) => setLogColor(e.target.value === "log")}
+                      >
+                        <option value="linear">线性色阶</option>
+                        <option value="log">对称对数色阶</option>
+                      </select>
                       <span>负 {number(colorDomain[0], 3)}</span>
                       <i />
                       <span>正 {number(colorDomain[1], 3)}</span>
                       <small>
-                        {cumulative ? "累计贡献" : "逐步贡献"} · A/B 共享色标 ·
-                        灰色为缺失 · 点击轨迹定位
+                        {rolloutField
+                          ? "选区 · " +
+                            (rollout.labels[rolloutField] ?? "无数据")
+                          : colorField.includes(":")
+                            ? definitions[colorField]?.label
+                            : cumulative
+                              ? "累计贡献"
+                              : "逐步贡献"}{" "}
+                        · {compare && "A/B 共享色标 · "}
+                        {rolloutField && "浅蓝为选区外 · "}灰色为缺失 ·
+                        点击轨迹定位
                       </small>
+                      {rolloutField && (
+                        <a
+                          className="panel-link"
+                          href="#plots"
+                          onClick={() => setTab("rollout")}
+                        >
+                          调整选区
+                        </a>
+                      )}
                     </div>
                   )}
                   <div className="scene-legend">
@@ -1034,7 +1237,7 @@ function App() {
                       </div>
                     </div>
                     <div className="timeline-note">
-                      所有视图使用记录时间戳；奖励对应动作完成后的终点。
+                      帧 0 为初始状态。Step n 的奖励显示在帧 n + 1。
                     </div>
                   </section>
                   <TerminalVectors
@@ -1133,34 +1336,42 @@ function App() {
                     </div>
                   </div>
                 </section>
-                <section className="charts-panel">
+                <section className="charts-panel" id="plots" tabIndex={-1}>
                   <div className="panel-heading">
-                    <h2>Reward 与信号</h2>
-                    <button
-                      className="icon-button"
-                      aria-label="选择曲线"
-                      title="选择曲线"
-                      onClick={() => setShowSignals(!showSignals)}
-                    >
-                      <SlidersHorizontal aria-hidden="true" size={15} />
-                    </button>
+                    <h2>轨迹分析</h2>
+                    <a className="panel-link" href="#playback">
+                      回到轨迹
+                    </a>
+                    {curves && (
+                      <button
+                        className="icon-button"
+                        aria-label="选择曲线"
+                        title="选择曲线"
+                        aria-expanded={showSignals}
+                        onClick={() => setShowSignals(!showSignals)}
+                      >
+                        <SlidersHorizontal aria-hidden="true" size={15} />
+                      </button>
+                    )}
                   </div>
                   <div className="chart-controls">
-                    <div className="segmented">
-                      <button
-                        className={tab === "rewards" ? "active" : ""}
-                        aria-pressed={tab === "rewards"}
-                        onClick={() => setTab("rewards")}
-                      >
-                        Reward
-                      </button>
-                      <button
-                        className={tab === "signals" ? "active" : ""}
-                        aria-pressed={tab === "signals"}
-                        onClick={() => setTab("signals")}
-                      >
-                        状态 / 动作
-                      </button>
+                    <div className="segmented analysis-tabs">
+                      {[
+                        ["rewards", "Reward"],
+                        ["rollout", "Rollout"],
+                        ["signals", "状态 / 动作"],
+                        ["editor", "调权"],
+                        ["statistics", "统计"],
+                      ].map(([key, label]) => (
+                        <button
+                          key={key}
+                          className={tab === key ? "active" : ""}
+                          aria-pressed={tab === key}
+                          onClick={() => setTab(key)}
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
                     {tab === "rewards" && (
                       <div className="reward-options">
@@ -1183,7 +1394,7 @@ function App() {
                       </div>
                     )}
                   </div>
-                  {showSignals && (
+                  {curves && showSignals && (
                     <div className="channel-picker">
                       {keys.map((k) => (
                         <label key={k}>
@@ -1198,13 +1409,50 @@ function App() {
                       ))}
                     </div>
                   )}
-                  <div className="chart-help">
-                    点击定位 · 拖选区间放大 · 双击复位
-                    {range && (
-                      <button onClick={() => setRange(null)}>重置范围</button>
+                  {(curves || tab === "rollout") && (
+                    <div className="chart-help">
+                      点击定位 · 拖选区间放大 · 双击复位
+                      {range && (
+                        <button onClick={() => setRange(null)}>重置范围</button>
+                      )}
+                    </div>
+                  )}
+                  <div className="plots" key={tab}>
+                    {tab === "rollout" && (
+                      <RolloutPanel
+                        model={rollout}
+                        episode={episode}
+                        compare={compare}
+                        time={time}
+                        onSeek={seek}
+                        range={range}
+                        onRange={setRange}
+                      />
                     )}
-                  </div>
-                  <div className="plots">
+                    {tab === "editor" && source && (
+                      <ProfileEditor
+                        key={path + "#" + resultKey}
+                        source={source}
+                        model={editor}
+                        path={path}
+                        saved={(key, message) => {
+                          if (loadedPath.current !== path) return;
+                          setNotice(message);
+                          editor.reset();
+                          if (key) setResultKey(key);
+                          refresh();
+                        }}
+                      />
+                    )}
+                    {tab === "statistics" && (
+                      <Statistics
+                        path={path}
+                        result={resultKey}
+                        preview={editor.dirty}
+                        comparePath={comparePath}
+                        compareResult={compareKey}
+                      />
+                    )}
                     {tab === "rewards" && stacked && (
                       <RewardStack
                         episode={episode}

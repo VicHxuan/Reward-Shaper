@@ -11,6 +11,8 @@ from typing import Any
 
 from mcap.writer import Writer, CompressionType
 
+from .state import validate_state
+from .transition import validate_rollout, validate_rl
 from .schema import (SCHEMA, identifier, json_copy, scalar, validate_definitions,
                      validate_entities, validate_scene, validate_values)
 
@@ -80,8 +82,9 @@ class RunRecorder:
         initial = validate_entities(entities or {}, self.scene)
         values = validate_values(signals or {}, self.signals)
         details = json_copy(metadata or {})
-        from .trajectory import validate_state
         states = validate_state(states or {}, self.state_definitions)
+        if self.schema != SCHEMA:
+            validate_rollout(details.get('rollout'), self.rewards)
         episode = EpisodeRecorder(self, episode_id, env_id, initial, values, details, states)
         self.active[episode_id] = episode
         return episode
@@ -106,10 +109,11 @@ class EpisodeRecorder:
     def __init__(self, run: RunRecorder, episode_id: str, env_id: int,
                  entities: dict, signals: dict, metadata: dict, states: dict):
         self.run, self.episode_id, self.env_id = run, episode_id, env_id
+        self.rollout = metadata.get('rollout')
         self.path = run.directory / "episodes" / f"{episode_id}.mcap"
         self._file = self.path.open("xb")
         self._writer = Writer(self._file, compression=CompressionType.NONE, chunk_size=256 * 1024)
-        self._writer.start(profile=run.schema, library="reward-shaper/0.2.0")
+        self._writer.start(profile=run.schema, library="reward-shaper/0.5.0")
         self._channels = {}
         for kind in ("start", "step", "end"):
             schema_id = self._writer.register_schema(
@@ -146,7 +150,8 @@ class EpisodeRecorder:
                total_reward: float | None = None, actions: dict | None = None,
                signals: dict | None = None, terminated: bool = False,
                truncated: bool = False, events: list[str] | None = None,
-               states: dict | None = None, task_outcome: str | None = None) -> None:
+               states: dict | None = None, task_outcome: str | None = None,
+               rl: dict | None = None) -> None:
         if self.ended or self.last_terminated or self.last_truncated:
             raise ValueError("Cannot append after episode termination")
         if type(t_ns) is not int or t_ns <= self.t_ns:
@@ -154,7 +159,6 @@ class EpisodeRecorder:
         if type(terminated) is not bool or type(truncated) is not bool or (self.run.schema == SCHEMA and terminated and truncated):
             raise ValueError("terminated/truncated must be exclusive booleans")
         poses = validate_entities(entities or {}, self.run.scene)
-        from .trajectory import validate_state
         state_values = validate_state(states or {}, self.run.state_definitions)
         if task_outcome is not None and not isinstance(task_outcome, str):
             raise ValueError("task_outcome must be a label or null")
@@ -172,13 +176,18 @@ class EpisodeRecorder:
                 raise ValueError("Reward contributions do not sum to actual total_reward")
         elif rewards is not None or total_reward is not None:
             raise ValueError("Reward-unavailable runs must use None, not fabricated zeros")
+        if rl is not None:
+            if self.run.schema == SCHEMA:
+                raise ValueError('Use TrajectoryRecorder for rollout estimates')
+            validate_rl(rl, self.rollout)
         previous = self.t_ns
         self.t_ns = t_ns
         self._write("step", {"step_index": self.steps, "t_start_ns": previous,
                               "entities": poses, "signals": values, "actions": action_values,
                               "rewards": rewards, "total_reward": total_reward,
                               "terminated": terminated, "truncated": truncated, "events": event_values,
-                              "states": state_values, "task_outcome": task_outcome})
+                              "states": state_values, "task_outcome": task_outcome,
+                              **({"rl": rl} if rl else {})})
         self.steps += 1
         self.last_terminated, self.last_truncated = terminated, truncated
         if rewards is not None:

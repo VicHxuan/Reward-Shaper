@@ -46,15 +46,19 @@ def validate_profile(value: dict) -> dict:
     if not isinstance(p, dict) or p.get('schema') != PROFILE_SCHEMA:
         raise ValueError('Unsupported reward profile schema')
     identifier(p['id'])
-    if p.get('mode') not in ('recorded', 'reweight', 'evaluate'):
-        raise ValueError('Profile mode must be recorded, reweight or evaluate')
+    if p.get('mode') not in ('recorded', 'reweight', 'scale', 'evaluate'):
+        raise ValueError('Profile mode must be recorded, reweight, scale or evaluate')
+    if not isinstance(p.get('label', ''), str):
+        raise ValueError("Profile label must be a string")
     terms = p.get('terms')
     if not isinstance(terms, list) or not terms or any(not isinstance(t, dict) for t in terms):
         raise ValueError('Profile requires a nonempty terms list')
     ids = []
     for term in terms:
+        if any(not isinstance(term.get(key, ''), str) for key in ('label', 'unit', 'color', 'group')):
+            raise ValueError('Term presentation fields must be strings')
         mode = term.get('mode', p['mode'])
-        if mode not in ('recorded', 'reweight', 'evaluate'):
+        if mode not in ('recorded', 'reweight', 'scale', 'evaluate'):
             raise ValueError('Unknown term mode')
         ids.append(identifier(term['id']))
         term.setdefault('source', term['id'])
@@ -64,6 +68,9 @@ def validate_profile(value: dict) -> dict:
         scalar(term.get('weight', 1))
         if mode == 'recorded' and (term.get('weight', 1) != 1 or term.get('time_basis', 'per_transition') != 'per_transition'):
             raise ValueError('Recorded contributions cannot be weighted again; use reweight')
+        if mode == 'scale' and (term.get('time_basis', 'per_transition') != 'per_transition' or
+                                any(k in term for k in ('raw_source', 'original_weight', 'linear'))):
+            raise ValueError('Scale applies only to paid contributions, without dt or inverse weighting')
         if mode == 'reweight':
             if term.get('raw_source'):
                 if not term['raw_source'].startswith(('signals.', 'states.')):
@@ -119,6 +126,9 @@ def _lookup(frame, path):
 
 def capabilities(episode, profile, evaluator=None):
     p = validate_profile(profile)
+    if any(t.get('mode', p['mode']) == 'scale' for t in p['terms']) and (
+            episode['header'].get('reward_aggregation', {}).get('kind', 'sum') != 'sum'):
+        raise ValueError('Cannot scale recorded terms with project-specific aggregation')
     desc = None
     if any(t.get('mode', p['mode']) == 'evaluate' for t in p['terms']):
         if evaluator is None:
@@ -177,6 +187,8 @@ def evaluate(path, profile, evaluator=None):
     if not directory.resolve().is_relative_to(path.parent.parent.resolve()):
         raise ValueError('Results directory escapes its recording run')
     result_path = directory / f'{key}.json'
+    if result_path.is_symlink():
+        raise ValueError('Result files cannot be symbolic links')
     if result_path.exists():
         result = read_result(result_path, path)
         # Presentation is not part of the computation identity.
@@ -204,7 +216,7 @@ def evaluate(path, profile, evaluator=None):
             if report[name]['available']:
                 if mode == 'evaluate':
                     value = row['terms'].get(source)
-                elif mode == 'recorded':
+                elif mode in ('recorded', 'scale'):
                     value = (f['rewards'] or {}).get(source)
                 elif term.get('raw_source'):
                     value = _lookup(f, term['raw_source'])
@@ -213,6 +225,8 @@ def evaluate(path, profile, evaluator=None):
                     value = None if paid is None else paid / term['original_weight']
             if value is not None:
                 value = scalar(value)
+                if mode == 'scale':
+                    value *= term.get('weight', 1)
                 if mode == 'reweight' or (mode == 'evaluate' and desc['output'] == 'raw_terms'):
                     raw[name] = value
                     value *= term.get('weight', 1)
@@ -267,21 +281,32 @@ def save_profile(run, profile):
         raise ValueError('Profiles directory escapes its recording run')
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f'{p["id"]}.json'
-    if path.exists() and json.loads(path.read_text()) != p:
-        raise FileExistsError('Profile ID already exists; use a new ID for a revision')
-    if not path.exists():
-        write_json(path, p)
+    if path.is_symlink():
+        raise ValueError('Profile files cannot be symbolic links')
+    # Publish a complete revision exactly once, also for simultaneous requests.
+    import os
+    from tempfile import NamedTemporaryFile
+    with NamedTemporaryFile(mode='w', dir=directory, encoding='utf-8') as tmp:
+        json.dump(p, tmp, ensure_ascii=False, indent=2, allow_nan=False)
+        tmp.flush()
+        try:
+            os.link(tmp.name, path)
+        except FileExistsError:
+            if json.loads(path.read_text()) != p:
+                raise FileExistsError('Profile ID already exists; use a new ID for a revision')
     return path
 
 
-def result_options(path):
+def result_options(path, episode=None):
     path = Path(path)
-    episode = read_episode(path)
+    episode = episode or read_episode(path)
     options = [{'id': '', 'label': '原始记录', 'mode': 'recorded', 'ready': True}]
     directory = path.parent.parent / 'results' / identifier(episode['header']['episode_id'])
-    trajectory_hash = file_digest(path)
+    trajectory_hash = file_digest(path) if directory.is_dir() else None
     results = []
     for file in sorted(directory.glob('*.json')):
+        if not file.resolve().is_relative_to(path.parent.parent.resolve()):
+            continue
         try:
             result = read_result(file)
             if result['identity']['trajectory'] == trajectory_hash:
@@ -290,6 +315,8 @@ def result_options(path):
             continue
     claimed = set()
     for file in sorted((path.parent.parent / 'profiles').glob('*.json')):
+        if not file.resolve().is_relative_to(path.parent.parent.resolve()):
+            continue
         p = load_profile(file)
         matches = [r for r in results if r['identity']['profile'] == digest(computational_profile(p))]
         if matches:
@@ -315,6 +342,7 @@ def apply_result(episode, result):
                                  for t in p['terms']}
     data['analysis'] = {k: result[k] for k in ('key', 'identity', 'profile', 'capabilities', 'diagnostics', 'semantics', 'total_semantics')}
     data['summary']['original_return'] = data['summary']['return']
+    data['summary']['original_reward_sums'] = data['summary'].get('reward_sums')
     totals = []
     for f, r in zip(data['frames'][1:], result['frames']):
         if f['step_index'] != r['step_index'] or f['t_ns'] != r['t_ns']:
@@ -323,5 +351,12 @@ def apply_result(episode, result):
         f.update({k: r[k] for k in ('rewards', 'total_reward', 'coverage', 'known_sum')})
         f['candidate_events'], f['candidate_outcome'] = r['events'], r['task_outcome']
         totals.append(r['total_reward'])
-    data['summary']['return'] = sum(totals) if all(v is not None for v in totals) else None
+    def complete_sum(values):
+        return math.fsum(values) if values and None not in values else None
+
+    data['summary']['return'] = complete_sum(totals)
+    data['summary']['reward_sums'] = {
+        k: complete_sum([row['rewards'][k] for row in result['frames']])
+        for k in data['header']['rewards']
+    }
     return data

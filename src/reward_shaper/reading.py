@@ -6,7 +6,9 @@ import math
 from pathlib import Path
 from mcap.reader import make_reader
 
-from .trajectory import SUPPORTED, validate_state
+from .trajectory import SUPPORTED
+from .state import validate_state
+from .transition import validate_rollout, validate_rl
 from .schema import SCHEMA, scalar, validate_scene, validate_entities, validate_definitions, validate_values
 
 
@@ -27,12 +29,15 @@ def read_episode(path: str | Path) -> dict:
                 if start is not None or row["t_ns"] != 0:
                     raise ValueError("Invalid episode start")
                 start = row
-                validate_scene(start["scene"], optional=start["schema"] != SCHEMA)
+                start["scene"] = validate_scene(start["scene"], optional=start["schema"] != SCHEMA)
                 aggregation = start.get("reward_aggregation", {"kind": "sum"})
                 if aggregation.get("kind") not in ("sum", "project") or (aggregation["kind"] == "project" and (start["schema"] == SCHEMA or not aggregation.get("version"))):
                     raise ValueError("Invalid reward aggregation")
                 validate_definitions(start["rewards"])
+                if start['schema'] != SCHEMA:
+                    validate_rollout(start['metadata'].get('rollout'), start['rewards'])
                 validate_definitions(start["signal_definitions"])
+                row["entities"] = validate_entities(row["entities"], start["scene"])
                 frames.append({**row, "step_index": -1, "rewards": None, "total_reward": None,
                                "actions": {}, "events": ["episode_start"],
                                "terminated": False, "truncated": False})
@@ -54,6 +59,9 @@ def read_episode(path: str | Path) -> dict:
                     raise ValueError("Invalid terminal flags")
                 for value in row["actions"].values():
                     scalar(value)
+                if 'rl' in row:
+                    validate_rl(row['rl'], start['metadata'].get('rollout'))
+                row["entities"] = validate_entities(row["entities"], start["scene"])
                 frames.append(row)
             elif kind == "end":
                 if start is None or row["steps"] != len(frames) - 1 or row["t_ns"] != frames[-1]["t_ns"]:
@@ -64,7 +72,6 @@ def read_episode(path: str | Path) -> dict:
             else:
                 raise ValueError("Invalid message kind")
             if kind in ("start", "step"):
-                validate_entities(row["entities"], start["scene"])
                 validate_state(row.get("states", {}), start.get("state_definitions", {}))
                 validate_values(row["signals"], start["signal_definitions"])
     if start is None or end is None:

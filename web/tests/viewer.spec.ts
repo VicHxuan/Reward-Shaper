@@ -40,7 +40,9 @@ test("exact steps, seeking, chart interaction, comparison and mobile layout", as
   await page.getByRole("button", { name: "跟随", exact: true }).click();
   await page.getByRole("button", { name: "俯视", exact: true }).click();
   await page.getByRole("button", { name: "状态 / 动作", exact: true }).click();
-  await expect(page.getByTestId("plot")).toHaveCount(4);
+  const signals = page.getByTestId("plot");
+  for (const name of ["Speed", "Height", "forward", "turn"])
+    await expect(signals.filter({hasText: name}).first()).toBeVisible();
   await page.getByRole("button", { name: "Reward", exact: true }).click();
   await page.screenshot({
     path: "test-results/studio-desktop.png",

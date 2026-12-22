@@ -17,9 +17,30 @@ export type SceneEntity = {
   size: [number, number, number];
   color?: string;
   asset?: string;
+  role?: string;
+  orientation_available?: boolean;
   velocity_signals?: [string, string, string];
 };
+type Estimates = { value?: number; next_value?: number; advantage?: number };
+type Discount = { gamma?: number; gae_lambda?: number };
+export type RolloutConfig = Discount & {
+  boundaries_known?: boolean;
+  normalization?: "none" | "before_fusion" | "after_fusion";
+  heads?: Record<
+    string,
+    Discount & { reward_terms: string[]; weight?: number }
+  >;
+};
 export type Frame = {
+  rl?: Estimates & {
+    heads?: Record<string, Estimates>;
+    log_prob?: number;
+    entropy?: number;
+    bootstrap_mask?: 0 | 1;
+    trace_mask?: 0 | 1;
+  };
+  original_rewards?: Record<string, number | null> | null;
+  original_total_reward?: number | null;
   t_ns: number;
   step_index: number;
   entities: Record<string, Pose>;
@@ -42,6 +63,9 @@ export type Summary = {
   steps: number;
   duration_s: number;
   return: number | null;
+  original_return?: number | null;
+  reward_sums?: Record<string, number | null> | null;
+  original_reward_sums?: Record<string, number | null> | null;
   complete: boolean;
   reason: string;
   path: string;
@@ -64,6 +88,16 @@ export type Episode = {
       id: string;
       label?: string;
       mode: string;
+      schema?: string;
+      parameters?: Record<string, unknown>;
+      terms?: Array<
+        Definition & {
+          id: string;
+          source?: string;
+          mode?: string;
+          weight?: number;
+        }
+      >;
       display?: { visible_terms?: string[]; trajectory_color?: string };
       provenance?: Record<string, unknown>;
     };
@@ -73,11 +107,26 @@ export type Episode = {
   header: {
     label: string;
     episode_id: string;
-    scene: { entities: SceneEntity[] };
+    scene: {
+      entities: SceneEntity[];
+      primary?: string;
+      obstacles?: Array<SceneEntity & Pick<Pose, "position" | "orientation">>;
+      pointclouds?: Array<
+        Pick<Pose, "position" | "orientation"> & {
+          id: string;
+          file: string;
+          scale: number;
+          point_size: number;
+          color?: string;
+          frame?: string;
+        }
+      >;
+    };
+    reward_aggregation?: { kind: "sum" | "project" };
     rewards: Record<string, Definition>;
     signal_definitions: Record<string, Definition>;
     run_metadata: Record<string, unknown>;
-    metadata: Record<string, unknown>;
+    metadata: Record<string, unknown> & { rollout?: RolloutConfig };
     config: Record<string, unknown>;
   };
   summary: Summary;
@@ -181,4 +230,22 @@ export function extremaIndices(
     }
   }
   return [...selected].sort((a, b) => a - b);
+}
+
+export function channels(a: Episode | null, b: Episode | null) {
+  const definitions: Record<string, Definition> = {
+    total: { label: "Total reward" },
+  };
+  for (const ep of [a, b]) {
+    if (!ep) continue;
+    for (const [key, spec] of Object.entries(ep.header.rewards))
+      definitions[key] ??= spec;
+    for (const [key, spec] of Object.entries(ep.header.signal_definitions))
+      definitions["signal:" + key] ??= spec;
+    for (const frame of ep.frames) {
+      for (const key of Object.keys(frame.actions))
+        definitions["action:" + key] ??= { label: key, unit: "action" };
+    }
+  }
+  return definitions;
 }

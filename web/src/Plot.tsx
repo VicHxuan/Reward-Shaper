@@ -106,6 +106,17 @@ export function Plot(p: Props) {
           )}
         </b>
       </div>
+      {p.compare && (
+        <div className="plot-difference" data-testid="difference">
+          Δ B − A　
+          {ended ||
+          p.time > p.compare.summary.duration_s ||
+          full[index] == null ||
+          bValue == null
+            ? "—"
+            : number(bValue - full[index]!)}
+        </div>
+      )}
       <TimePlot
         {...prepared}
         duration={Math.max(

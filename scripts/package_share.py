@@ -13,7 +13,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.2.0'
+VERSION = '0.5.0'
 NAME = f'Reward-Shaper-{VERSION}-share'
 
 
@@ -40,15 +40,24 @@ def main():
         source.mkdir()
         ignore = shutil.ignore_patterns('__pycache__', '*.pyc', '*.egg-info', 'node_modules',
                                        '.pytest_cache', 'test-results', 'playwright-report')
+        # Legacy project walkthroughs and their screenshots stay in the development repo.
+        def share_ignore(path, entries):
+            names = set(ignore(path, entries))
+            if Path(path) == ROOT / 'docs':
+                names.update({'graft.md', 'pokrion.md', 'validation-v02.md'})
+            elif Path(path) == ROOT / 'docs/images':
+                names.update({'graft-profile-comparison.png', 'pokrion-replay.png', 'stacked-rewards.png'})
+            return names
+
         for directory in ('src', 'web', 'docs', 'examples', 'skills', 'scripts', 'share'):
-            shutil.copytree(ROOT / directory, source / directory, ignore=ignore)
+            shutil.copytree(ROOT / directory, source / directory, ignore=share_ignore)
         shutil.copytree(ROOT / 'tests', source / 'tests', ignore=ignore)
         for file in ('README.md', 'pyproject.toml', 'DESIGN.md', 'PRODUCT.md', '.gitignore'):
             shutil.copy2(ROOT / file, source / file)
         env = {k: v for k, v in os.environ.items() if k not in ('PYTHONPATH', 'PYTHONHOME')}
         env['PYTHONDONTWRITEBYTECODE'] = '1'
         subprocess.run([sys.executable, '-m', 'reward_shaper.cli', 'demo', '--output',
-                        str(bundle / 'recordings/spatial-demo'), '--episodes', '2', '--steps', '300'],
+                        str(bundle / 'recordings/spatial-demo'), '--episodes', '3', '--steps', '600'],
                        check=True, env=env)
         subprocess.run([sys.executable, str(source / 'examples/state_only.py'), '--output',
                         str(bundle / 'recordings/state-only')], check=True, env=env)

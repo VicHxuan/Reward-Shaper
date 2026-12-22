@@ -1,0 +1,275 @@
+.rollout {
+  --grip: 22px;
+  container-type: inline-size;
+  margin: 0 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rollout section,
+.rollout details {
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+}
+.rollout summary {
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 32px;
+}
+.rollout small,
+.roll-critics {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.rollout select,
+.rollout input {
+  min-width: 0;
+  padding: 6px;
+  min-height: 32px;
+}
+.rollout input[type="checkbox"] {
+  min-height: 0;
+}
+.rollout input[type="number"] {
+  font-family: var(--mono);
+}
+.rollout input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.rollout label {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+}
+.rollout .roll-row,
+.roll-interval,
+.roll-nav,
+.rollout-credit header,
+.rollout-credit p,
+.credit-axis {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.roll-interval {
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+.roll-interval > label {
+  flex: 1;
+  white-space: nowrap;
+  gap: 8px;
+}
+.roll-interval input,
+.roll-interval select {
+  flex: 1;
+  width: 0;
+}
+.roll-status {
+  background: var(--rail);
+  padding: 8px;
+}
+.roll-status p,
+.rollout-credit p {
+  margin: 0;
+  line-height: 1.55;
+}
+.roll-reading,
+.credit-axis,
+.rollout-credit b,
+.roll-critics {
+  font: 12px/1.5 var(--mono);
+}
+.roll-reading {
+  color: var(--accent);
+}
+.roll-reading span {
+  color: #9c4e14;
+}
+.roll-critics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.roll-handles {
+  position: relative;
+  height: 32px;
+}
+.roll-handles > div {
+  position: absolute;
+  inset: calc(50% - 2px) var(--grip) auto;
+  height: 4px;
+  background: var(--rail);
+}
+.roll-handles span {
+  position: absolute;
+  height: 4px;
+  background: var(--accent);
+}
+/* Offset the thumbs by one width so a one-step interval stays draggable. */
+.roll-handles input {
+  appearance: none;
+  position: absolute;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  width: calc(100% - var(--grip));
+  height: 100%;
+  pointer-events: none;
+  touch-action: pan-y;
+}
+.roll-handles input:last-child {
+  left: var(--grip);
+}
+.roll-handles input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--grip);
+  height: 24px;
+  background: var(--accent);
+  border: 2px solid var(--paper);
+  border-radius: 4px;
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+.roll-handles input::-moz-range-thumb {
+  width: var(--grip);
+  height: 24px;
+  background: var(--accent);
+  border: 2px solid var(--paper);
+  border-radius: 4px;
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+.roll-values {
+  width: 100%;
+  border-collapse: collapse;
+  font: 12px/1.5 var(--mono);
+  text-align: right;
+}
+.roll-values tr {
+  border-bottom: 1px solid var(--line);
+}
+.roll-values tr[aria-current="true"] {
+  background: var(--selected);
+}
+.roll-values th:first-child {
+  text-align: left;
+}
+.roll-values th {
+  font-weight: 500;
+  color: var(--muted);
+}
+.roll-values td,
+.roll-values th {
+  padding: 3px;
+}
+.roll-values td {
+  white-space: nowrap;
+}
+.roll-values button {
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 28px;
+  width: 100%;
+  color: var(--ink);
+  border: 0;
+  padding: 2px;
+  background: transparent;
+}
+.roll-values button:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.rollout-credit label input {
+  flex: 1;
+}
+.rollout-credit label span {
+  min-width: 7em;
+}
+.rollout-credit header span {
+  color: var(--muted);
+}
+.credit-row {
+  display: flex;
+  align-items: center;
+}
+.credit-row button {
+  width: 58px;
+  min-height: 28px;
+  font: 12px var(--mono);
+  padding: 0;
+  border: 0;
+}
+.credit-row button[aria-pressed="true"] {
+  background: var(--selected);
+  font-weight: bold;
+}
+.credit-row svg {
+  min-width: 0;
+  flex: 1;
+  height: 28px;
+}
+.credit-axis {
+  margin-left: 58px;
+}
+.credit-axis:nth-of-type(3) span:first-child {
+  color: var(--danger);
+}
+.credit-axis:nth-of-type(3) span:last-child {
+  color: var(--accent);
+}
+@container (max-width: 360px) {
+  .roll-interval:has(select) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .roll-interval:has(select) label {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr);
+  }
+  .roll-interval select {
+    width: 100%;
+  }
+  .roll-values {
+    font-size: 11px;
+  }
+  .roll-values th,
+  .roll-values td {
+    padding: 3px 3px;
+  }
+}
+@media (pointer: coarse) {
+  .rollout {
+    --grip: 32px;
+  }
+  .rollout button,
+  .rollout input:not([type="checkbox"]),
+  .rollout select,
+  .roll-handles {
+    min-height: 44px;
+  }
+  .rollout summary {
+    line-height: 44px;
+  }
+  .roll-handles input::-webkit-slider-thumb {
+    height: 44px;
+  }
+  .roll-handles input::-moz-range-thumb {
+    height: 44px;
+  }
+}
+@media (forced-colors: active) {
+  .roll-handles input::-webkit-slider-thumb {
+    background: ButtonText;
+    border-color: ButtonText;
+  }
+}

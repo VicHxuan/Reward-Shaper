@@ -1,0 +1,55 @@
+.scene-readout {
+  position: absolute;
+  bottom: var(--space-3);
+  left: var(--space-3);
+  max-width: calc(100% - 2 * var(--space-3));
+  pointer-events: none;
+  font: 12px/1.55 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.scene-readout .asset-warning {
+  position: static;
+  margin-bottom: var(--space-1);
+  overflow-wrap: anywhere;
+  padding: 4px 6px;
+}
+
+.scene-motion {
+  width: fit-content;
+  max-width: 100%;
+  background: #fffffff0;
+  padding: 4px 6px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.scene-motion > div:first-child {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
+
+.scene-motion strong {
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scene-source {
+  font:
+    12px system-ui,
+    sans-serif;
+  color: var(--muted);
+}
+
+.scene-cell:has(.ended) .scene-readout {
+  bottom: 44px;
+}
+
+.terminal-vectors .velocity-row {
+  grid-template-columns: minmax(80px, 26%) minmax(0, 1fr) auto;
+  overflow-wrap: anywhere;
+}

@@ -11,7 +11,10 @@ export function TerminalVectors({
 }) {
   const last = episode.frames.at(-1)!;
   const outcome = last.task_outcome;
-  const spatial = episode.header.scene.entities.length > 0;
+  const subjects = episode.header.scene.entities.filter(
+    (entity) => entity.role !== "obstacle",
+  );
+  const spatial = subjects.length > 0;
   return (
     <section className="terminal-vectors" aria-label="末帧速度方向">
       <div className="terminal-heading">
@@ -38,7 +41,7 @@ export function TerminalVectors({
       )}
       {last.candidate_outcome && <p>候选配置结果：{last.candidate_outcome}</p>}
       <div className="velocity-rows">
-        {episode.header.scene.entities.map((entity) => {
+        {subjects.map((entity) => {
           const v = terminalVelocity(episode, entity);
           return (
             <div
@@ -73,7 +76,7 @@ export function TerminalVectors({
       </div>
       {spatial && (
         <small>
-          末帧箭头表示速度，不是机头朝向；共同长度比例，零速度不画箭头。
+          末帧箭头沿世界坐标下的速度方向，长度按统一比例表示速率。静止时不画箭头。
         </small>
       )}
     </section>

@@ -1,65 +1,67 @@
 ---
 name: reward-shaper-integrate
-description: 将 Reward-Shaper 接入 RL 项目，编写可选录制或离线转换 Adapter、奖励配置与整回合 Evaluator，验证奖励一致性和独立网页查看。用于新项目接入、已有轨迹迁移或解除项目耦合。
+description: 把其他强化学习项目、离线轨迹或训练采样接入 Reward-Shaper。用于映射时序和场景、导出可回放的 bag、接入项目奖励计算器，或核对记录与网页中的奖励和 GAE。
 ---
 
-# Reward-Shaper 项目接入
+# 接入 Reward-Shaper
 
-目标：项目产出不可变 trajectory bag 和 reward 配置，Reward-Shaper 离线显示或计算奖励。项目特有逻辑留在 Adapter，查看器不导入训练项目。接入不要求合并仓库。
+从用户指定的原项目和 Reward-Shaper 版本出发。接入逻辑放在原项目或独立适配包内。将已有文件转成通用格式通常就能独立查看，不必修改训练入口。若用户只要方案，交付字段映射、采集点和可验证的预期结果。
 
-## 确认版本与实际范围
+本文的相对路径以 Reward-Shaper 源码根目录为准，分享包中为 `source/`。先核对当前环境的 `reward-shaper --help` 和源码公开接口。下文对应 0.5.0。
 
-从用户上下文确定两个项目的根目录并读取各自 AGENTS.md。路径通过参数或配置传入，不硬编码开发机路径。只有设计请求时交付方案和字段映射；实现请求时才修改代码、生成数据。
+## 1. 从真实数据流建立映射
 
-读取 Reward-Shaper 的 README、`docs/trajectory-v2.md`、`docs/reward-profiles.md` 和公开接口，确认当前版本。0.2 的实际能力：
+沿项目的环境 step、奖励计算、reset 和 rollout 缓冲区跟踪一段真实样本。列出源字段、目标字段、形状、单位与坐标系、采样时刻和配置来源。区分策略决策步、物理子步和日志汇总窗口。仅有训练曲线或按周期求均值的日志时，标出缺失的逐步输入，避免把均值复制到每一帧。
 
-- `TrajectoryRecorder` 写 v2，支持无场景、标量/固定形状数组状态、可选原始 reward。
-- `RunRecorder` 保留 v1；原始加权贡献不可重复乘权重或 dt。
-- `reward_shaper.rewards` 提供 `capabilities`、`evaluate`、`save_profile`；profile 可为 JSON/安全 YAML。
-- `reward-shaper check-profile/evaluate <bag> <profile> --evaluator module:factory` 在项目环境计算。显式 CLI 提供可信工厂；profile 内不会执行 import 或命令。
-- 查看器只读取已有结果，可比较同一轨迹的不同配置、按 reward 给轨迹着色、查看无空间状态序列。
+- 一条连续回合的 T 次转移对应 T+1 个状态。初始帧没有动作奖励。step k 的动作、奖励和 `V(s_k)` 放在终点帧 k+1，后继价值来自 reset 前的 `s_{k+1}`。向量环境按槽位分别追踪回合，reset 后另起 ID。
+- 保留已应用权重、dt、裁剪、归一化和掩码的顺序，核对环境 total 和优化器实际使用的奖励。记录使用的配置、版本与任何回退原因。缺少训练配置时明确标注替代配置来源。
+- 分开记录 `terminated`、`truncated`、任务标签 `task_outcome`、事件和录制停止原因。统计按末帧原始任务标签分组，勿从采集停止原因推断成败。
+- 找出奖励依赖的上一动作、计时器、初始状态、随机量或子步事件。逐项区分已经记录、可精确重算、仅能估计和缺失输入。缺失值保留为空。
 
-若实际版本更旧，按源码选择兼容路线，不能将新接口当成已安装能力。参考 `docs/graft.md` 了解真实项目接入；参考 `examples/state_only.py` 了解无仿真器、具有历史动作依赖的完整范例。
+## 2. 按输入选择最小接入方式
 
-## 先形成数据与奖励映射
+| 输入 | 实现 |
+| --- | --- |
+| 一条 CSV、NPY 或 NPZ | 用 `reward-shaper import trace.csv --mapping mapping.yaml --output recordings/trial`，或调用 `import_file`。逐个核对时间列和转移对齐方向 |
+| 字段字典、多实体或多回合数组 | 用 `import_arrays` 或 `Dataset`。调用 `create_episode`、`add_trajectory`，按需加入 `add_reward_terms` 和 `add_rollout`，最后 `save` 到新目录 |
+| 逐步采集、无 XYZ 的状态序列 | 用 `TrajectoryRecorder` 写 v2。省略场景可直接记录数值状态。读取已完成的在线计算结果，在缓冲区复用前复制可变数据。采集开关关闭时原训练入口仍可独立运行 |
 
-跟踪 step、reward、reset 和 rollout，记录：源字段 → 标准字段 → 单位/坐标 → 采样时刻 → reward 依赖。重点确认：
+字段示例见 `docs/dataset.md`，底层接口见 `docs/trajectory-v2.md` 和 `examples/state_only.py`。任意外部 MCAP 先按其消息定义提取数据。不同采样率的信号先按项目语义对齐，不在 reset 两侧插值。CSV 转移列若与状态等长，`alignment: end` 略过首行，`alignment: start` 略过末行。单列连续 Value 保留全长。
 
-- transition 为 `s[k] --a[k]--> s[k+1]`；reward k 对齐终点，初始状态没有奖励。
-- autoreset 前真实终点的采集位置；多个 env 槽位的独立 episode 身份。
-- 分项是 raw 还是最终贡献；权重、dt、裁剪、归一化、总奖励及 mask 的执行顺序。
-- 上一动作、历史最小值、宽限计时、首次终止锁存、随机量或物理子步依赖。
-- 环境结束、任务事件、录制停止分别保存；proximity 不能推断为成功。
-- 配置来源与训练配置的一致性。用户指定训练配置优先、缺失则本地配置时，保留实际来源与回退原因，不称为已恢复的历史训练奖励。
+有空间数据时，最小输入为位置 XYZ 和单调时间戳或采样周期。按 `docs/scene.md` 核对源轴、长度单位、姿态顺序和向量参考系。目标为右手 Z 向上、米制、机体到世界的 WXYZ。姿态和速度可省略。低层录制缺姿态时在实体声明 `orientation_available: false`。按需添加静态障碍、已配准点云或 `role="obstacle"` 的运动实体。外部资源随 run 的 `assets/` 交付。
 
-对每项 reward 标记：可直接读取、可精确重算、只能明确估计、缺少输入。仅有位姿不能承诺恢复全部训练 reward。
+## 3. 只在需要分析 Rollout 时接入估计量
 
-## 选择 Adapter 与计算方式
+按 `docs/rollout.md` 核对实际训练语义。采集逐步 reward、Value、后继 Value、γ、λ 和边界。可附原始优势、log probability、entropy。只有 reward 时可看折扣回报，不补造 Value。
 
-优先转换已有离线数据；需要采样时增加可关闭的 recorder/observer。Adapter 位于 RL 项目或独立集成包，核心包不反向导入项目。任意 ROS bag/MCAP 不等于 Reward-Shaper 数据格式，必须先映射。
+- Dataset 接受 T+1 个 `value`，或分别传 T 个 `value` 和 `next_value`。同时传 `terminated` 与 `truncated`，或成对提供 `bootstrap_mask` 与 `trace_mask`。低层录制将超参和 `boundaries_known` 放入 episode 的 `metadata.rollout`，逐步估计放入 `append(rl=...)`。边界未知时显式标 false。
+- 真终止一般停用 bootstrap，超时截断通常保留真实末状态价值，两者都停止优势递推。以原训练掩码为准，检查超时补偿是否已加进 reward，避免重复加尾值。
+- 多头使用 `value_heads` 指定每头的稳定奖励项 ID、融合权重和可选独立 γ、λ。单头或各子头 `advantage` 保存未归一化 GAE。多头顶层可存实际融合优势，并注明归一化顺序。选区内归一化不能恢复原始训练批次统计。
 
-录制消费已计算贡献，不再次调用有历史状态的在线奖励函数，不推进 RNG。采集 reset 前状态并复制项目持有的可变存储。无 reward 时用空定义与 null，不补零；无空间信息时省略 scene，不伪造实体。非加和原始 total 使用 v2 的显式版本化 `reward_aggregation`。
+## 4. 需要调整奖励时再增加配置或计算器
 
-Profile 的每项可使用 recorded、reweight 或 evaluate 来源：
+阅读 `docs/reward-profiles.md`。原始轨迹保持不变，修订配置使用新 ID。区分以下四种计算语义。
 
-- recorded 保留实际贡献。
-- reweight 使用原始量；只有来源清楚、线性且原权重非零时才可反推。裁剪/归一化等不可逆操作不能通过除权重恢复。
-- evaluate 由项目显式提供 `describe()` 和 `evaluate_episode(trajectory, profile)`。声明逐项输入、单位、形状、初始状态要求、输出语义及实现/依赖指纹；复用项目已有纯奖励代码。
+- `recorded` 读取已加权的原始贡献。
+- `scale` 对这些贡献乘倍率，适用于分项相加的原始奖励。网页「调权」用此方式实时预览，倍率 1 保持原值。
+- `reweight` 从原始标量重新赋权。仅当映射确实线性、原权重非零且没有不可逆处理时才可反推原始量。
+- `evaluate` 由项目提供 `describe()` 和 `evaluate_episode(trajectory, profile)`。声明输入与实现指纹、输出是原始项还是已加权项。按完整回合从初始历史顺序计算，隔离不同回合的状态，不推进在线环境或其随机数。自定义非加和聚合要记录真实 total 和版本，不能用已知项小计替代。
 
-完整回合从初始状态顺序重算，每次拥有独立历史状态。拖动时间轴只读结果。缺少输入的项保持 unavailable，显示覆盖率与已知小计；不要生成看似完整的 total。项目代码不能接受的重算参数应明确拒绝，例如缺失物理窗口时改变平滑奖励 kernel。
+在已安装可信适配包的项目环境执行下列命令，将路径和工厂换成项目实际值。没有 evaluate 项时省略工厂参数。
 
-bag 完成后不再修改；profile 用新 ID 表示修订；结果由标准引擎按内容指纹缓存并原子发布。显示设置变化不应重算。候选任务事件与原始任务事件分开；改变终止规则必须明确计算区间，不伪造 bag 结束后的轨迹。
+```bash
+reward-shaper check-profile recordings/trial/episodes/episode.mcap candidate.yaml --evaluator my_adapter:Evaluator
+reward-shaper evaluate recordings/trial/episodes/episode.mcap candidate.yaml --evaluator my_adapter:Evaluator
+reward-shaper serve recordings
+```
 
-## 验证与交付
+默认查看器对依赖项目计算器的参数修改只保存配置。可在项目环境运行 evaluate 后刷新。若用户选择在网页触发项目计算，仅通过 `reward-shaper serve recordings --evaluator my_adapter:Evaluator` 显式注册可信工厂。服务使用同一 Python 环境的子进程计算，不能从外部配置或 bag 动态加载代码。
 
-通过公开接口验证与项目有关的正常、终止、截断及 reset 路径：
+## 5. 验证接入并交付
 
-- 检查时序、单位、坐标、最后一步、多 env 历史隔离和输入覆盖。
-- 相同配置逐项比较在线/离线结果，报告容差、最大误差及首个分歧。区分训练 reward、Play 诊断与离线候选 reward。
-- 改参数生成第二份结果，验证原 bag 指纹不变；检查实现、参数和输入变化不会误用旧缓存。
-- 在不安装训练框架的查看器环境打开导出目录，验证配置切换、seek、曲线、事件与可用场景。
-- 关闭录制或卸载可选依赖后，原入口继续运行。检查没有额外 RNG 消耗或在线历史状态变化；若进行原生仿真 smoke，使用明确、有限步数和独立输出目录。
+按实际接入范围选择检查项。
 
-交付 Adapter、字段映射、reward 配置、可运行导出/计算/查看命令、少量有价值的样例与验收报告。固定轨迹上的候选 reward 不代表新策略成绩。
-
-POKRION 的六模态、各两次和近距暂停是其项目约定，不应用到其他项目。GRAFT 原生例子证明接入方式，不要求所有项目都依赖 Torch。训练、远程部署、发布和长时间批量采样不由本 Skill 隐含授权。清理本次无用临时输出，保留用户数据及正式验收材料。
+1. 用 `reward-shaper inspect` 和 `read_episode` 回读。比较首帧、任意中间步、末帧及重置前后的源记录，确认方向、时钟和各环境历史独立。
+2. 以相同配置逐步比较奖励分项与 total，报告容差、最大误差、首个分歧和不可用项。若改权，验证原 bag 未变。检查关闭录制时原项目行为与依赖保持不变。
+3. 用两三步独立计算 `δ = r + γ b V_next − V` 和 `A = δ + γ λ c A_next`，覆盖实际存在的终止或截断。网页「选区重算」在区间末步停止递推，「原始范围」只裁剪结果。候选奖励仍沿用原 Critic。
+4. 用独立查看器打开完整 run，核对时间轴、曲线、场景资源和相应的配置或 Rollout。交付映射、适配代码、导出与查看命令、样例路径及验证结果。标注估计值和缺失数据对结论的影响。

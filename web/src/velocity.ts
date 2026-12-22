@@ -1,16 +1,21 @@
 import type { Episode, SceneEntity } from "./types";
 
-export const entityColor = (entity: SceneEntity) => entity.color ?? "#426eac";
+export const entityColor = (entity: SceneEntity) =>
+  entity.color ?? (entity.role === "obstacle" ? "#b35c18" : "#426eac");
 
-export function terminalVelocity(episode: Episode, entity: SceneEntity) {
-  const last = episode.frames.at(-1)!;
+export function velocityAt(
+  episode: Episode,
+  entity: SceneEntity,
+  index: number,
+) {
+  const current = episode.frames[index];
   const keys = entity.velocity_signals ?? [];
-  const measured = keys.map((key) => last.signals[key]);
-  let source: "recorded" | "estimated" | "unavailable" = "recorded";
-  let vector = measured;
-  if (measured.length !== 3 || !measured.every(Number.isFinite)) {
-    const previous = episode.frames.at(-2);
-    const dt = previous ? (last.t_ns - previous.t_ns) / 1e9 : 0;
+  let vector = keys.map((key) => current.signals[key]);
+  let source: "recorded" | "estimated" = "recorded";
+  if (vector.length !== 3 || !vector.every(Number.isFinite)) {
+    // Use the previous interval only. The start frame must never look ahead.
+    const previous = episode.frames[index - 1];
+    const dt = previous ? (current.t_ns - previous.t_ns) / 1e9 : 0;
     if (!previous || dt <= 0)
       return {
         vector: null,
@@ -18,7 +23,7 @@ export function terminalVelocity(episode: Episode, entity: SceneEntity) {
         direction: null,
         source: "unavailable" as const,
       };
-    vector = last.entities[entity.id].position.map(
+    vector = current.entities[entity.id].position.map(
       (v, i) => (v - previous.entities[entity.id].position[i]) / dt,
     );
     source = "estimated";
@@ -30,4 +35,8 @@ export function terminalVelocity(episode: Episode, entity: SceneEntity) {
     direction: speed > 1e-6 ? vector.map((v) => v / speed) : null,
     source,
   };
+}
+
+export function terminalVelocity(episode: Episode, entity: SceneEntity) {
+  return velocityAt(episode, entity, episode.frames.length - 1);
 }

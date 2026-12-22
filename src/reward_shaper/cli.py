@@ -12,8 +12,15 @@ def main():
     demo.add_argument("--output", type=Path, default=Path("recordings/demo"))
     demo.add_argument("--episodes", type=int, default=3)
     demo.add_argument("--steps", type=int, default=600)
-    serve = commands.add_parser("serve", help="Open the local, read-only viewer")
+    ingest = commands.add_parser("import", help="Convert CSV, NPY or NPZ arrays into an offline run")
+    ingest.add_argument("source", type=Path)
+    ingest.add_argument("--output", required=True, type=Path)
+    ingest.add_argument("--mapping", type=Path, help="Project column mapping in YAML or JSON")
+    ingest.add_argument("--episode-id", default="episode")
+    ingest.add_argument("--dt", type=float, help="Sample period in seconds when timestamps are absent")
+    serve = commands.add_parser("serve", help="Open the local viewer")
     serve.add_argument("root", type=Path)
+    serve.add_argument("--evaluator", help="Opt into a trusted module:factory in a separate local process")
     serve.add_argument("--port", type=int, default=8765)
     inspect = commands.add_parser("inspect", help="Validate an MCAP and print its episode summary")
     inspect.add_argument("path", type=Path)
@@ -28,6 +35,7 @@ def main():
     evaluate = commands.add_parser("evaluate", help="Compute a profile in the current project environment")
     evaluate.add_argument("path", type=Path)
     evaluate.add_argument("profile", type=Path)
+    evaluate.add_argument("--key-only", action="store_true", help="Print only the result key for automation")
     evaluate.add_argument("--evaluator", help="Explicit trusted module:factory; never read from the profile")
     check = commands.add_parser("check-profile", help="Check required trajectory fields before computation")
     check.add_argument("path", type=Path)
@@ -50,9 +58,12 @@ def main():
         else:
             save_profile(args.path.parent.parent, profile)
             result = evaluate(args.path, profile, evaluator)
-            print(json.dumps({"key": result["key"], "capabilities": result["capabilities"]}, ensure_ascii=False, indent=2))
+            print(result["key"] if args.key_only else json.dumps({"key": result["key"], "capabilities": result["capabilities"]}, ensure_ascii=False, indent=2))
         return
-    if args.command == "demo":
+    if args.command == "import":
+        from .importers import import_file
+        print(import_file(args.source, args.output, args.mapping, dt=args.dt, episode_id=args.episode_id))
+    elif args.command == "demo":
         from .demo import generate_demo
         generate_demo(args.output, episodes=args.episodes, steps=args.steps)
         print(args.output.resolve())
@@ -60,7 +71,7 @@ def main():
         import uvicorn
         from .server import create_app
         print(f"Reward-Shaper: http://127.0.0.1:{args.port}", flush=True)
-        uvicorn.run(create_app(args.root), host="127.0.0.1", port=args.port)
+        uvicorn.run(create_app(args.root, evaluator=args.evaluator), host="127.0.0.1", port=args.port)
     elif args.command == "inspect":
         from .reading import read_episode
         print(json.dumps(read_episode(args.path)["summary"], ensure_ascii=False, indent=2))
@@ -80,6 +91,14 @@ def main():
                    "truncated": frame["truncated"], "events": ";".join(frame["events"])}
             for kind in ("rewards", "signals", "actions"):
                 row.update({f"{kind}.{key}": value for key, value in (frame[kind] or {}).items()})
+            for key, value in frame.get("rl", {}).items():
+                if key == "heads":
+                    for head, estimates in value.items():
+                        row.update({f"rl.heads.{head}.{k}": v for k, v in estimates.items()})
+                else:
+                    row["rl." + key] = value
+            for entity, pose in frame["entities"].items():
+                row.update({f"{entity}.{axis}": v for axis, v in zip("xyz", pose["position"])})
             rows.append(row)
         fields = list(dict.fromkeys(key for row in rows for key in row))
         with args.output.open("x", newline="") as stream:
